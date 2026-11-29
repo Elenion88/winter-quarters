@@ -376,6 +376,9 @@ export default function App() {
         ]
       : []),
   ];
+  const entrenchIds = active.draft.tacticalOrders
+    .filter((o) => o.type === "entrench")
+    .map((o) => o.territoryId);
 
   function clearModes(): void {
     setReinforceMode(false);
@@ -614,6 +617,7 @@ export default function App() {
                 draftArrows={draftArrows}
                 mapPings={session.draft.mapPings}
                 reinforcements={session.draft.reinforcements}
+                entrenchIds={entrenchIds}
                 replayFx={session.screen === "replay" ? replayFx : null}
                 interactive={session.screen === "planning"}
                 doubleTapEnabled={!reinforceMode && !pingKind}

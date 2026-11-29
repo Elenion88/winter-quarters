@@ -560,6 +560,18 @@ h2,
   background: var(--ice);
 }
 
+.legend-swatch.ice-cracked {
+  background: repeating-linear-gradient(
+    90deg,
+    #9bb8cc 0 2px,
+    transparent 2px 6px,
+    #c5d8e6 6px 7px,
+    transparent 7px 11px
+  );
+  border: 1px solid #7a96aa;
+  opacity: 0.85;
+}
+
 .legend-swatch.sea {
   background: repeating-linear-gradient(
     90deg,
@@ -619,6 +631,10 @@ h2,
 .blizzard-seal-badge,
 .long-winter-seal-badge {
   filter: drop-shadow(0 0 0.05px rgba(255, 255, 255, 0.85));
+}
+
+.entrench-badge {
+  filter: drop-shadow(0 0 0.04px rgba(47, 107, 69, 0.55));
 }
 
 .long-winter-tile,

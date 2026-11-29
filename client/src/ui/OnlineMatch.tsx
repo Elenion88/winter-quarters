@@ -153,6 +153,10 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly view: Player
         ]
       : []),
   ];
+  const entrenchSource = view.yourOrders?.tacticalOrders ?? draft.tacticalOrders;
+  const entrenchIds = entrenchSource
+    .filter((order) => order.type === "entrench")
+    .map((order) => order.territoryId);
 
   const pings: readonly MapPing[] = sealed
     ? view.publicPings.map((ping) => ({ kind: ping.kind, territoryId: ping.territoryId }))
@@ -302,6 +306,7 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly view: Player
                 draftArrows={planning ? draftArrows : []}
                 mapPings={pings}
                 reinforcements={planning ? draft.reinforcements : []}
+                entrenchIds={entrenchIds}
                 fogBands={presented.fogBands}
                 replayFx={table.screen === "replay" ? replayFx : null}
                 interactive={planning}

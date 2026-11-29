@@ -38,6 +38,8 @@ interface MapViewProps {
   readonly draftArrows: readonly DraftArrow[];
   readonly mapPings: readonly MapPing[];
   readonly reinforcements?: readonly ReinforcementPlacement[];
+  /** Territories with an Entrench order queued this turn (planning draft). */
+  readonly entrenchIds?: readonly TerritoryId[];
   /** Wilderness Fog bands. Tiles listed here show Low/Med/High instead of a count. */
   readonly fogBands?: Readonly<Record<string, "low" | "med" | "high">>;
   /** The Dispatch Replay beat to act out on the map (null outside the replay). */
@@ -190,6 +192,7 @@ export function MapView(props: MapViewProps) {
   const reinforceById = new Map(
     (props.reinforcements ?? []).map((r) => [r.territoryId, r.troopCount] as const),
   );
+  const queuedEntrench = new Set(props.entrenchIds ?? []);
 
   const forecastBlizzard = blizzardTerritorySet(props.state.forecastHazards);
   const activeBlizzard = blizzardTerritorySet(props.state.activeHazards);
@@ -199,6 +202,7 @@ export function MapView(props: MapViewProps) {
     activeLongWinter.size >= Math.ceil(props.map.territories.length * 0.6);
   const activeFreeze = edgeKeys(props.state.activeHazards, "deep_freeze");
   const forecastFreeze = edgeKeys(props.state.forecastHazards, "deep_freeze");
+  const deepFreezeActive = activeFreeze.size > 0;
   const activeBlockade = edgeKeys(props.state.activeHazards, "sea_blockade");
   const forecastBlockade = edgeKeys(props.state.forecastHazards, "sea_blockade");
 
@@ -416,29 +420,16 @@ export function MapView(props: MapViewProps) {
             const blocked = activeBlockade.has(r.key);
             const forecastBlock = forecastBlockade.has(r.key);
             const active = props.selectedId === r.fromId || props.selectedId === r.toId;
-            // Dormant frozen rivers stay faint/dashed so Deep Freeze reads instantly.
-            if (isFrozenRiver && !deepFrozen && !forecastIce && !blocked && !forecastBlock) {
+            // Normal weather: cracked/broken ice only — never a solid bridge.
+            if (isFrozenRiver && !deepFrozen) {
               return (
                 <g key={r.key} className="river-link frozen-river-dormant" data-route={r.key}>
-                  <path
-                    d={r.path}
-                    fill="none"
-                    stroke="#082f49"
-                    strokeWidth={3.5}
-                    vectorEffect="non-scaling-stroke"
-                    strokeLinecap="round"
-                    opacity={0.25}
-                  />
-                  <path
-                    d={r.path}
-                    fill="none"
-                    stroke="#b8d4e8"
-                    strokeWidth={2}
-                    vectorEffect="non-scaling-stroke"
-                    strokeDasharray="3 7"
-                    strokeLinecap="round"
-                    opacity={0.35}
-                    className="frozen-river-idle"
+                  <CrackedIceRoute
+                    path={r.path}
+                    mid={r.mid}
+                    forecast={forecastIce}
+                    blocked={blocked || forecastBlock}
+                    blockedActive={blocked}
                   />
                 </g>
               );
@@ -498,19 +489,6 @@ export function MapView(props: MapViewProps) {
                     deepFrozen ? "ice-bridge-active" : active ? "lane-flow" : undefined
                   }
                 />
-                {forecastIce && !deepFrozen && (
-                  <circle
-                    cx={r.mid.x}
-                    cy={r.mid.y}
-                    r={0.09}
-                    fill="none"
-                    stroke="#cfe9f7"
-                    strokeWidth={1.4}
-                    vectorEffect="non-scaling-stroke"
-                    strokeDasharray="2.5 2"
-                    className="ice-forecast"
-                  />
-                )}
                 {(blocked || forecastBlock) && (
                   <g
                     className="blockade-flag"
@@ -674,23 +652,13 @@ export function MapView(props: MapViewProps) {
             const deepFrozen = activeFreeze.has(c.key);
             const forecastIce = forecastFreeze.has(c.key);
             const blocked = activeBlockade.has(c.key);
-            if (isFrozenRiver && !deepFrozen && !forecastIce && !blocked) {
+            if (isFrozenRiver && !deepFrozen) {
               return (
                 <g
                   key={`seam-${c.key}`}
                   className="river-link frozen-river-dormant"
                 >
-                  <path
-                    d={c.path}
-                    fill="none"
-                    stroke="#94b8d0"
-                    strokeWidth={1.8}
-                    vectorEffect="non-scaling-stroke"
-                    strokeDasharray="2.5 5"
-                    strokeLinecap="round"
-                    opacity={0.32}
-                    className="frozen-river-idle"
-                  />
+                  <CrackedIceSeam path={c.path} mid={c.mid} forecast={forecastIce} />
                 </g>
               );
             }
@@ -723,23 +691,49 @@ export function MapView(props: MapViewProps) {
                   strokeLinecap="round"
                   className={deepFrozen ? "ice-bridge-active" : undefined}
                 />
-                {forecastIce && !deepFrozen && (
-                  <circle
-                    cx={c.mid.x}
-                    cy={c.mid.y}
-                    r={0.08}
-                    fill="none"
-                    stroke="#38bdf8"
-                    strokeWidth={1.3}
-                    vectorEffect="non-scaling-stroke"
-                    strokeDasharray="2.5 2"
-                    className="ice-forecast"
-                  />
-                )}
               </g>
             );
           })}
         </g>
+
+        {deepFreezeActive && (
+          <g
+            className="deep-freeze-banner"
+            transform={`translate(${cx} ${bounds.minY + bounds.height * (longWinterBlanket ? 0.12 : 0.06)})`}
+            pointerEvents="none"
+          >
+            <rect
+              x={-1.2}
+              y={-0.22}
+              width={2.4}
+              height={0.44}
+              rx={0.1}
+              fill="rgba(220, 240, 255, 0.94)"
+              stroke="#6eb4d8"
+              strokeWidth={0.028}
+            />
+            <g transform="translate(-0.92 0)">
+              <circle r={0.12} fill="#e8f7ff" stroke="#5a9fc0" strokeWidth={0.022} />
+              <path
+                d="M-0.06 0 H0.06 M0 -0.055 V0.055"
+                stroke="#3a7a9a"
+                strokeWidth={0.028}
+                strokeLinecap="round"
+              />
+            </g>
+            <text
+              x={0.08}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={0.155}
+              fontWeight={650}
+              fill="#1e4a66"
+              fontFamily="Cormorant Garamond, Georgia, serif"
+            >
+              Deep Freeze — ice bridges open
+            </text>
+          </g>
+        )}
 
         {longWinterBlanket && (
           <g
@@ -969,14 +963,6 @@ export function MapView(props: MapViewProps) {
                     </text>
                   </>
                 )}
-                {tile.isEntrenched && (
-                  <path
-                    d="M -0.12,-0.28 L 0,-0.38 L 0.12,-0.28 L 0.12,-0.18 L -0.12,-0.18 Z"
-                    fill="var(--parchment)"
-                    stroke="var(--ink)"
-                    strokeWidth={0.02}
-                  />
-                )}
               </g>
               {pending > 0 && (
                 <g
@@ -1015,6 +1001,27 @@ export function MapView(props: MapViewProps) {
           );
         })}
 
+        {/* Entrench shields — queued this turn or actively entrenched after resolve. */}
+        <g className="entrench-badges" pointerEvents="none">
+          {props.state.territories.map((tile) => {
+            const entrenched =
+              tile.isEntrenched || queuedEntrench.has(tile.territoryId);
+            if (!entrenched) return null;
+            const g = geom.get(tile.territoryId);
+            if (!g) return null;
+            const at = placeInsidePolygon(g.points, g.centroid, { x: 0.24, y: 0.18 }, 0.11);
+            return (
+              <g
+                key={`entrench-${tile.territoryId}`}
+                transform={`translate(${at.x} ${at.y})`}
+                className="entrench-badge"
+              >
+                <EntrenchShieldGlyph />
+              </g>
+            );
+          })}
+        </g>
+
         {/* Docks: exactly one badge per port, set just inside the tile that owns that stretch
             of shore. A boat means a sea lane, a bridge means a river crossing; both look
             nothing like the anchor that marks a Harbor Port landmark. Drawn above the troop
@@ -1023,8 +1030,12 @@ export function MapView(props: MapViewProps) {
           {crossings.plan.docks.map((d) => {
             const metas = d.routeKeys.map((k) => crossings.meta.get(k));
             const isSea = metas.some((m) => m?.isSea);
-            const allBlocked = d.routeKeys.every((k) => activeBlockade.has(k));
+            const frozenOnly =
+              !isSea && metas.length > 0 && metas.every((m) => m?.edgeFrozen);
             const allDeepFrozen = d.routeKeys.every((k) => activeFreeze.has(k));
+            // Frozen-river docks only appear while Deep Freeze opens those bridges.
+            if (frozenOnly && !allDeepFrozen) return null;
+            const allBlocked = d.routeKeys.every((k) => activeBlockade.has(k));
             const active = d.routeKeys.some((k) => {
               const r = crossings.routesByKey.get(k);
               return r !== undefined && (props.selectedId === r.fromId || props.selectedId === r.toId);
@@ -1080,6 +1091,149 @@ export function MapView(props: MapViewProps) {
         })}
       </g>
     </svg>
+  );
+}
+
+/** Broken/cracked ice over water — impassable until Deep Freeze. */
+function CrackedIceRoute(props: {
+  readonly path: string;
+  readonly mid: { readonly x: number; readonly y: number };
+  readonly forecast: boolean;
+  readonly blocked: boolean;
+  readonly blockedActive: boolean;
+}) {
+  return (
+    <>
+      <path
+        d={props.path}
+        fill="none"
+        stroke="#0a2740"
+        strokeWidth={3}
+        vectorEffect="non-scaling-stroke"
+        strokeLinecap="round"
+        opacity={0.2}
+      />
+      <path
+        d={props.path}
+        fill="none"
+        stroke="#9bb8cc"
+        strokeWidth={2.1}
+        vectorEffect="non-scaling-stroke"
+        strokeDasharray="1.6 5.5 0.9 4 2.2 6"
+        strokeLinecap="butt"
+        opacity={0.28}
+        className="frozen-river-idle"
+      />
+      <path
+        d={props.path}
+        fill="none"
+        stroke="#c5d8e6"
+        strokeWidth={1.2}
+        vectorEffect="non-scaling-stroke"
+        strokeDasharray="0.7 7 1.4 5.5"
+        strokeLinecap="butt"
+        opacity={0.22}
+        className="frozen-river-crack"
+      />
+      {props.forecast && (
+        <circle
+          cx={props.mid.x}
+          cy={props.mid.y}
+          r={0.09}
+          fill="none"
+          stroke="#cfe9f7"
+          strokeWidth={1.4}
+          vectorEffect="non-scaling-stroke"
+          strokeDasharray="2.5 2"
+          className="ice-forecast"
+        />
+      )}
+      {props.blocked && (
+        <g
+          className="blockade-flag"
+          transform={`translate(${props.mid.x} ${props.mid.y})`}
+          opacity={props.blockedActive ? 1 : 0.65}
+        >
+          <circle r={0.12} fill="#142333" stroke="#ef5350" strokeWidth={0.028} />
+          <path
+            d="M-0.055 -0.055 L0.055 0.055 M0.055 -0.055 L-0.055 0.055"
+            stroke="#ef5350"
+            strokeWidth={0.036}
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+    </>
+  );
+}
+
+/** Shared-border cracked ice seam — impassable until Deep Freeze. */
+function CrackedIceSeam(props: {
+  readonly path: string;
+  readonly mid: { readonly x: number; readonly y: number };
+  readonly forecast: boolean;
+}) {
+  return (
+    <>
+      <path
+        d={props.path}
+        fill="none"
+        stroke="#7a96aa"
+        strokeWidth={1.7}
+        vectorEffect="non-scaling-stroke"
+        strokeDasharray="1.2 4.5 0.7 3.5"
+        strokeLinecap="butt"
+        opacity={0.3}
+        className="frozen-river-idle"
+      />
+      <path
+        d={props.path}
+        fill="none"
+        stroke="#b0c6d6"
+        strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
+        strokeDasharray="0.6 5.5 1.1 4"
+        strokeLinecap="butt"
+        opacity={0.22}
+        className="frozen-river-crack"
+      />
+      {props.forecast && (
+        <circle
+          cx={props.mid.x}
+          cy={props.mid.y}
+          r={0.08}
+          fill="none"
+          stroke="#38bdf8"
+          strokeWidth={1.3}
+          vectorEffect="non-scaling-stroke"
+          strokeDasharray="2.5 2"
+          className="ice-forecast"
+        />
+      )}
+    </>
+  );
+}
+
+/** Shield badge for Entrench (queued or active). */
+function EntrenchShieldGlyph() {
+  return (
+    <g>
+      <title>Entrenched</title>
+      <circle r={0.13} fill="#f4efe4" stroke="#3d4f3a" strokeWidth={0.028} />
+      <path
+        d="M0 -0.08 L0.065 -0.04 V0.02 Q0 0.09 0 0.09 Q0 0.09 -0.065 0.02 V-0.04 Z"
+        fill="#2f6b45"
+        stroke="#1a3d28"
+        strokeWidth={0.012}
+      />
+      <path
+        d="M0 -0.04 V0.04"
+        fill="none"
+        stroke="#e8ffe9"
+        strokeWidth={0.016}
+        strokeLinecap="round"
+      />
+    </g>
   );
 }
 

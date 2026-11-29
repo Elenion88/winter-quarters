@@ -35,6 +35,12 @@ export function MapLegend() {
                 <strong>Command Arsenal</strong> — +1 Order
               </span>
             </li>
+            <li>
+              <LegendEntrench />
+              <span>
+                <strong>Entrench</strong> — shield badge; +25% Def this round
+              </span>
+            </li>
           </ul>
           <p className="map-legend-heading">Crossings</p>
           <ul>
@@ -51,9 +57,15 @@ export function MapLegend() {
               </span>
             </li>
             <li>
+              <span className="legend-swatch ice-cracked" />
+              <span>
+                <strong>Frozen river</strong> — cracked/broken ice (impassable) until Deep Freeze
+              </span>
+            </li>
+            <li>
               <span className="legend-swatch ice" />
               <span>
-                <strong>Frozen river</strong> — faint dashed until Deep Freeze; then a glowing ice bridge
+                <strong>Deep Freeze bridge</strong> — solid glowing ice; crossable only while Deep Freeze is active
               </span>
             </li>
             <li>
@@ -136,6 +148,21 @@ function LegendArsenal() {
       <path d="M3 12 L8 3 L13 12 Z" fill="none" stroke="currentColor" strokeWidth="1.4" />
       <path d="M5.5 9 H10.5" stroke="currentColor" strokeWidth="1.4" />
       <path d="M2.5 13.2 L13.5 4.2 M2.5 4.2 L13.5 13.2" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+function LegendEntrench() {
+  return (
+    <svg className="legend-glyph" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="7" fill="#f4efe4" stroke="#3d4f3a" strokeWidth="1.4" />
+      <path
+        d="M8 3.2 L12.2 5.6 V9.2 Q8 13.2 8 13.2 Q8 13.2 3.8 9.2 V5.6 Z"
+        fill="#2f6b45"
+        stroke="#1a3d28"
+        strokeWidth="0.8"
+      />
+      <path d="M8 5.5 V10.2" stroke="#e8ffe9" strokeWidth="1.2" strokeLinecap="round" />
     </svg>
   );
 }
