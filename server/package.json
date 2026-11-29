@@ -6,13 +6,17 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@winter-quarters/core-sim": "0.0.0"
+    "@winter-quarters/core-sim": "0.0.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "typescript": "^7.0.2"
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

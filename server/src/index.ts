@@ -1,12 +1,13 @@
-import { ORDER_CAPS } from "@winter-quarters/core-sim";
+import { GRACE_MS, QUICK_PLAY_MS } from "./constants.js";
+import { startGameServer } from "./server.js";
 
-/**
- * Authoritative turn server entry.
- * Combat, order validation, and weather seeds stay in core-sim.
- */
+const port = Number(process.env["PORT"] ?? 8787);
+const server = await startGameServer({ port, autoTick: true });
 console.log(
   JSON.stringify({
     service: "@winter-quarters/server",
-    orderCaps: ORDER_CAPS,
+    url: server.url,
+    quickPlayMs: QUICK_PLAY_MS,
+    graceMs: GRACE_MS,
   }),
 );

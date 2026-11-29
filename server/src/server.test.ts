@@ -1,0 +1,381 @@
+import {
+  STARTING_NEUTRAL_TROOPS,
+  STARTING_PLAYER_TROOPS,
+  loadCuratedMap,
+} from "@winter-quarters/core-sim";
+import { afterEach, describe, expect, it } from "vitest";
+import { GRACE_MS, QUICK_PLAY_MS } from "./constants.js";
+import type { PlayerView, ServerMessage } from "./protocol.js";
+import { startGameServer, type RunningServer } from "./server.js";
+
+const servers: RunningServer[] = [];
+
+afterEach(async () => {
+  while (servers.length > 0) await servers.pop()!.close();
+});
+
+describe("multiplayer server", () => {
+  it("uses a 35s Quick Play clock and a 2s grace buffer", async () => {
+    const server = await listen();
+    const health = await fetch(`${server.url}/health`).then((res) => res.json() as Promise<{ quickPlayMs: number; graceMs: number }>);
+    expect(health.quickPlayMs).toBe(QUICK_PLAY_MS);
+    expect(health.graceMs).toBe(GRACE_MS);
+    expect(QUICK_PLAY_MS).toBe(35_000);
+    expect(GRACE_MS).toBe(2_000);
+  });
+
+  it("hides locked orders until both players lock in, then broadcasts dispatch", async () => {
+    const server = await listen();
+    const created = await postRoom(server, { mapId: "twin-rivers", playerCount: 2 });
+    expect(created.code).toHaveLength(4);
+
+    const listing = await fetch(`${server.url}/rooms/${created.code}`).then((res) => res.json() as Promise<Record<string, unknown>>);
+    expect(JSON.stringify(listing)).not.toContain("tacticalOrders");
+    expect(JSON.stringify(listing)).not.toContain("reinforcements");
+
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    const viewA = await a.state();
+    const viewB = await b.state();
+    expect(viewA.you).not.toBe(viewB.you);
+    expect(viewA.phase).toBe("planning");
+    expect(viewA.yourOrders).toBeNull();
+
+    const mine = viewA.territories.find((territory) => territory.ownerId === viewA.you);
+    expect(mine?.troopCount).toBe(STARTING_PLAYER_TROOPS);
+    a.send({
+      type: "lock_orders",
+      orders: {
+        playerId: viewA.you,
+        roundNumber: viewA.roundNumber,
+        reinforcements: [{ territoryId: mine!.territoryId, troopCount: viewA.income }],
+        tacticalOrders: [{ type: "entrench", territoryId: mine!.territoryId }],
+        mapPings: [],
+      },
+    });
+    const locked = await a.state();
+    expect(locked.yourOrders?.tacticalOrders).toEqual([
+      { type: "entrench", territoryId: mine!.territoryId },
+    ]);
+
+    const leaked = b.messages.some((message) => {
+      const text = JSON.stringify(message);
+      return text.includes("tacticalOrders") || text.includes("reinforcements");
+    });
+    expect(leaked).toBe(false);
+    const seen = await b.state();
+    expect(seen.seats.find((seat) => seat.playerId === viewA.you)?.locked).toBe(true);
+    expect(seen.yourOrders).toBeNull();
+
+    const enemyHome = viewB.territories.find((territory) => territory.ownerId === viewB.you);
+    b.send({
+      type: "lock_orders",
+      orders: {
+        playerId: viewB.you,
+        roundNumber: viewB.roundNumber,
+        reinforcements: [{ territoryId: enemyHome!.territoryId, troopCount: viewB.income }],
+        tacticalOrders: [],
+        mapPings: [],
+      },
+    });
+    const dispatchA = (await a.message((message) => message.type === "state" && message.events.length > 0)) as PlayerView;
+    const dispatchB = (await b.message((message) => message.type === "state" && message.events.length > 0)) as PlayerView;
+    expect(dispatchA.phase).toBe("dispatch");
+    expect(dispatchB.events.length).toBeGreaterThan(0);
+    expect(JSON.stringify(dispatchB)).not.toContain("tacticalOrders");
+    expect(dispatchA.events.some((event) => event.type === "EVENT_ENTRENCH" && event.playerId === viewA.you)).toBe(true);
+    expect(dispatchB.yourOrders).toBeNull();
+  });
+
+  it("scrubs non-adjacent troop counts to Low/Med/High when Wilderness Fog is on", async () => {
+    const server = await listen();
+    const created = await postRoom(server, {
+      mapId: "twin-rivers",
+      playerCount: 2,
+      mutators: { wildernessFog: true },
+    });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    const view = await a.state();
+    expect(view.mutators.wildernessFog).toBe(true);
+
+    const map = loadCuratedMap("twin-rivers");
+    const owned = new Set(
+      view.territories.filter((territory) => territory.ownerId === view.you).map((territory) => territory.territoryId),
+    );
+    const bordered = new Set<string>();
+    for (const edge of map.edges) {
+      if (owned.has(edge.fromId)) bordered.add(edge.toId);
+      if (owned.has(edge.toId)) bordered.add(edge.fromId);
+    }
+
+    const own = view.territories.find((territory) => territory.ownerId === view.you);
+    expect(own?.troopCount).toBe(STARTING_PLAYER_TROOPS);
+    expect(own?.fog).toBeNull();
+
+    const farEnemy = view.territories.find(
+      (territory) =>
+        territory.ownerId !== null &&
+        territory.ownerId !== view.you &&
+        !bordered.has(territory.territoryId),
+    );
+    expect(farEnemy).toBeDefined();
+    expect(farEnemy?.troopCount).toBeNull();
+    expect(farEnemy?.fog).toBe("med");
+
+    const near = view.territories.find(
+      (territory) => territory.ownerId !== view.you && bordered.has(territory.territoryId),
+    );
+    expect(near?.troopCount).toBe(STARTING_NEUTRAL_TROOPS);
+    expect(near?.fog).toBeNull();
+
+    const other = await b.state();
+    const otherFar = other.territories.find((territory) => territory.territoryId === farEnemy?.territoryId);
+    expect(otherFar?.troopCount).toBe(STARTING_PLAYER_TROOPS);
+    expect(otherFar?.fog).toBeNull();
+  });
+
+  it("hands a disconnected seat to the defensive AI and still resolves the round", async () => {
+    const server = await listen();
+    const created = await postRoom(server, { mapId: "twin-rivers", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    const viewA = await a.state();
+    const viewB = await b.state();
+    b.ws.close();
+
+    const taken = (await a.message(
+      (message) =>
+        message.type === "state" &&
+        message.seats.some((seat) => seat.playerId === viewB.you && seat.controlledBy === "bot" && !seat.connected),
+    )) as PlayerView;
+    expect(taken.seats.find((seat) => seat.playerId === viewB.you)?.controlledBy).toBe("bot");
+
+    const mine = viewA.territories.find((territory) => territory.ownerId === viewA.you);
+    a.send({
+      type: "lock_orders",
+      orders: {
+        playerId: viewA.you,
+        roundNumber: viewA.roundNumber,
+        reinforcements: [{ territoryId: mine!.territoryId, troopCount: viewA.income }],
+        tacticalOrders: [],
+        mapPings: [],
+      },
+    });
+    const dispatch = (await a.message((message) => message.type === "state" && message.events.length > 0)) as PlayerView;
+    expect(
+      dispatch.events.some((event) => event.type === "EVENT_REINFORCE" && event.playerId === viewB.you),
+    ).toBe(true);
+    expect(JSON.stringify(dispatch)).not.toContain("tacticalOrders");
+  });
+
+  it("syncs the full table when a disconnected player resumes with their token", async () => {
+    const server = await listen();
+    const created = await postRoom(server, { mapId: "twin-rivers", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    const viewA = await a.state();
+    const viewB = await b.state();
+    b.ws.close();
+    await a.message(
+      (message) =>
+        message.type === "state" &&
+        message.seats.some((seat) => seat.playerId === viewB.you && seat.controlledBy === "bot"),
+    );
+
+    const resumed = await connect(server);
+    resumed.send({ type: "resume", token: viewB.token });
+    const back = await resumed.state();
+    expect(back.you).toBe(viewB.you);
+    expect(back.matchId).toBe(viewA.matchId);
+    expect(back.territories.length).toBe(viewB.territories.length);
+    expect(back.seats.find((seat) => seat.playerId === viewB.you)?.controlledBy).toBe("human");
+    expect(back.yourOrders).toBeNull();
+
+    const seen = (await a.message(
+      (message) =>
+        message.type === "state" &&
+        message.seats.some((seat) => seat.playerId === viewB.you && seat.controlledBy === "human" && seat.connected),
+    )) as PlayerView;
+    expect(seen.token).toBe(viewA.token);
+    expect(seen.yourOrders).toBeNull();
+  });
+
+  it("accepts a Quick Play lock during the grace buffer and rejects one after it", async () => {
+    const server = await listen({ now: 0, quickPlayMs: 1_000, graceMs: 200, quickPlayPlayers: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "quick_play", mapId: "twin-rivers" });
+    b.send({ type: "quick_play", mapId: "twin-rivers" });
+    const viewA = await a.state();
+    const viewB = await b.state();
+    expect(viewA.deadline).toBe(1_000);
+    expect(viewA.graceUntil).toBe(1_200);
+
+    server.tick(1_100);
+    const mine = viewA.territories.find((territory) => territory.ownerId === viewA.you);
+    const theirs = viewB.territories.find((territory) => territory.ownerId === viewB.you);
+    a.send({
+      type: "lock_orders",
+      orders: {
+        playerId: viewA.you,
+        roundNumber: viewA.roundNumber,
+        reinforcements: [{ territoryId: mine!.territoryId, troopCount: viewA.income }],
+        tacticalOrders: [],
+        mapPings: [],
+      },
+    });
+    b.send({
+      type: "lock_orders",
+      orders: {
+        playerId: viewB.you,
+        roundNumber: viewB.roundNumber,
+        reinforcements: [{ territoryId: theirs!.territoryId, troopCount: viewB.income }],
+        tacticalOrders: [],
+        mapPings: [],
+      },
+    });
+    const dispatch = (await a.message((message) => message.type === "state" && message.phase === "dispatch")) as PlayerView;
+    expect(dispatch.events.length).toBeGreaterThan(0);
+
+    const late = await listen({ now: 0, quickPlayMs: 1_000, graceMs: 200, quickPlayPlayers: 2 });
+    const [c, d] = await Promise.all([connect(late), connect(late)]);
+    c.send({ type: "quick_play", mapId: "hudson-narrows" });
+    d.send({ type: "quick_play", mapId: "hudson-narrows" });
+    const lateView = await c.state();
+    await d.state();
+    late.tick(1_201);
+    const timedOut = (await c.message((message) => message.type === "state" && message.phase === "dispatch")) as PlayerView;
+    expect(timedOut.events.some((event) => event.type === "EVENT_REINFORCE")).toBe(true);
+    const reopened = (await c.message(
+      (message) => message.type === "state" && message.phase === "planning" && message.roundNumber === lateView.roundNumber + 1,
+    )) as PlayerView;
+    expect(reopened.deadline).toBe(1_201 + 1_000);
+    const home = lateView.territories.find((territory) => territory.ownerId === lateView.you);
+    c.send({
+      type: "lock_orders",
+      orders: {
+        playerId: lateView.you,
+        roundNumber: lateView.roundNumber,
+        reinforcements: [{ territoryId: home!.territoryId, troopCount: lateView.income }],
+        tacticalOrders: [],
+        mapPings: [],
+      },
+    });
+    const error = await c.message((message) => message.type === "error");
+    expect(error.type === "error" ? error.message : "").toMatch(/round number/);
+  });
+});
+
+async function listen(
+  options: Parameters<typeof startGameServer>[0] = {},
+): Promise<RunningServer> {
+  const server = await startGameServer({
+    autoTick: false,
+    now: 0,
+    nextCode: sequentialCodes(),
+    ...options,
+  });
+  servers.push(server);
+  return server;
+}
+
+function sequentialCodes(): () => string {
+  let n = 0;
+  return () => {
+    n += 1;
+    return `R${String(n).padStart(3, "0")}`;
+  };
+}
+
+async function postRoom(
+  server: RunningServer,
+  body: { mapId: string; playerCount: number; mutators?: { wildernessFog: boolean } },
+): Promise<{ code: string }> {
+  const res = await fetch(`${server.url}/rooms`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  expect(res.status).toBe(201);
+  return res.json() as Promise<{ code: string }>;
+}
+
+interface TableSocket {
+  readonly ws: WebSocket;
+  readonly messages: ServerMessage[];
+  send(message: Record<string, unknown>): void;
+  state(): Promise<PlayerView>;
+  message(pred: (message: ServerMessage) => boolean): Promise<ServerMessage>;
+}
+
+function connect(server: RunningServer): Promise<TableSocket> {
+  const ws = new WebSocket(server.url.replace("http", "ws"));
+  const messages: ServerMessage[] = [];
+  let cursor = 0;
+  const waiters: {
+    pred: (message: ServerMessage) => boolean;
+    resolve: (message: ServerMessage) => void;
+    reject: (error: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }[] = [];
+
+  function deliver(message: ServerMessage): void {
+    for (let index = 0; index < waiters.length; index += 1) {
+      const waiter = waiters[index]!;
+      if (!waiter.pred(message)) continue;
+      clearTimeout(waiter.timer);
+      waiters.splice(index, 1);
+      waiter.resolve(message);
+      return;
+    }
+  }
+
+  ws.addEventListener("message", (event) => {
+    const message = JSON.parse(String(event.data)) as ServerMessage;
+    messages.push(message);
+    deliver(message);
+  });
+
+  const client: TableSocket = {
+    ws,
+    messages,
+    send(message) {
+      ws.send(JSON.stringify(message));
+    },
+    state() {
+      return client.message((message): message is PlayerView => message.type === "state") as Promise<PlayerView>;
+    },
+    message(pred) {
+      for (; cursor < messages.length; cursor += 1) {
+        const message = messages[cursor]!;
+        if (pred(message)) {
+          cursor += 1;
+          return Promise.resolve(message);
+        }
+      }
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error(`timed out waiting. saw ${messages.map((message) => message.type).join(",")}`)),
+          2_000,
+        );
+        waiters.push({
+          pred,
+          timer,
+          resolve: (message) => {
+            cursor = messages.indexOf(message) + 1;
+            resolve(message);
+          },
+          reject,
+        });
+      });
+    },
+  };
+  return new Promise((resolve, reject) => {
+    ws.addEventListener("open", () => resolve(client));
+    ws.addEventListener("error", () => reject(new Error("socket failed")));
+  });
+}
