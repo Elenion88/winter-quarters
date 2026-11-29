@@ -1,0 +1,72 @@
+Winter Quarters AI-vs-AI tournament — 3200 matches
+Overall avg rounds: 39.21
+Spawn win-rates are per map layout; compare slots within each map for balance.
+
+Map: twin-rivers (2p, 400 matches, draw 13.5%, equal share 50.0%, max Δ 9.5%)
+  Rounds — avg 38.48, median 40, p90 40
+  Spawn slot 0: 40.5% win rate (162/400, -9.5% vs equal)
+  Spawn slot 1: 46.0% win rate (184/400, -4.0% vs equal)
+  cautious_entrencer: 25.7% (71/276 seats)
+  aggressive_raider: 52.7% (136/258 seats)
+  weather_opportunist: 52.3% (139/266 seats)
+
+Map: sound-archipelago (2p, 400 matches, draw 11.3%, equal share 50.0%, max Δ 7.0%)
+  Rounds — avg 39.93, median 40, p90 40
+  Spawn slot 0: 45.8% win rate (183/400, -4.2% vs equal)
+  Spawn slot 1: 43.0% win rate (172/400, -7.0% vs equal)
+  cautious_entrencer: 20.3% (52/256 seats)
+  aggressive_raider: 53.8% (147/273 seats)
+  weather_opportunist: 57.6% (156/271 seats)
+
+Map: appalachian-ridge (2p, 400 matches, draw 1.8%, equal share 50.0%, max Δ 1.0%)
+  Rounds — avg 39.66, median 40, p90 40
+  Spawn slot 0: 49.0% win rate (196/400, -1.0% vs equal)
+  Spawn slot 1: 49.3% win rate (197/400, -0.8% vs equal)
+  cautious_entrencer: 34.7% (91/262 seats)
+  aggressive_raider: 44.2% (119/269 seats)
+  weather_opportunist: 68.0% (183/269 seats)
+
+Map: tidewater-peninsula (2p, 400 matches, draw 5.5%, equal share 50.0%, max Δ 8.3%)
+  Rounds — avg 36.51, median 40, p90 40
+  Spawn slot 0: 52.8% win rate (211/400, +2.7% vs equal)
+  Spawn slot 1: 41.8% win rate (167/400, -8.3% vs equal)
+  cautious_entrencer: 47.0% (127/270 seats)
+  aggressive_raider: 32.7% (86/263 seats)
+  weather_opportunist: 61.8% (165/267 seats)
+
+Map: star-fort-crossroads (2p, 400 matches, draw 5.8%, equal share 50.0%, max Δ 9.5%)
+  Rounds — avg 39.94, median 40, p90 40
+  Spawn slot 0: 53.8% win rate (215/400, +3.7% vs equal)
+  Spawn slot 1: 40.5% win rate (162/400, -9.5% vs equal)
+  cautious_entrencer: 40.7% (109/268 seats)
+  aggressive_raider: 44.7% (122/273 seats)
+  weather_opportunist: 56.4% (146/259 seats)
+
+Map: hudson-narrows (2p, 400 matches, draw 3.3%, equal share 50.0%, max Δ 3.7%)
+  Rounds — avg 39.75, median 40, p90 40
+  Spawn slot 0: 46.3% win rate (185/400, -3.7% vs equal)
+  Spawn slot 1: 50.5% win rate (202/400, +0.5% vs equal)
+  cautious_entrencer: 44.1% (124/281 seats)
+  aggressive_raider: 49.0% (124/253 seats)
+  weather_opportunist: 52.3% (139/266 seats)
+
+Map: chesapeake-bay (2p, 400 matches, draw 8.3%, equal share 50.0%, max Δ 6.8%)
+  Rounds — avg 39.81, median 40, p90 40
+  Spawn slot 0: 48.5% win rate (194/400, -1.5% vs equal)
+  Spawn slot 1: 43.3% win rate (173/400, -6.8% vs equal)
+  cautious_entrencer: 5.0% (13/258 seats)
+  aggressive_raider: 71.5% (193/270 seats)
+  weather_opportunist: 59.2% (161/272 seats)
+
+Map: frozen-frontier (2p, 400 matches, draw 3.5%, equal share 50.0%, max Δ 3.2%)
+  Rounds — avg 39.59, median 40, p90 40
+  Spawn slot 0: 49.8% win rate (199/400, -0.3% vs equal)
+  Spawn slot 1: 46.8% win rate (187/400, -3.2% vs equal)
+  cautious_entrencer: 56.8% (158/278 seats)
+  aggressive_raider: 35.2% (94/267 seats)
+  weather_opportunist: 52.5% (134/255 seats)
+
+Overall personality win rates (wins / seats played):
+  cautious_entrencer: 34.7% (745/2149)
+  aggressive_raider: 48.0% (1021/2126)
+  weather_opportunist: 57.6% (1223/2125)

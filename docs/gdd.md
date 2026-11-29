@@ -1,0 +1,329 @@
+Game Design Document: Winter Quarters (Working Title)
+
+1. Game Identity & High-Level Vision
+
+1. Working Title & Elevator Pitch
+
+Working Title: Winter Quarters (Alternates: Simultaneous Front, Frozen Borders, March & Thaw)
+
+Elevator Pitch: A fast-paced, mobile-first territory control strategy game inspired by Risk, where 2 to 6 identical factions lock in lightweight orders simultaneously on shifting, weather-beaten 18th-century frontier maps—and watch every march, clash, and blizzard unfold at once.
+
+2. Design Pillars
+
+Simultaneous Tension (WEGO Pacing): Nobody waits 10 minutes for their turn. Every player plans privately at the same time, and all moves resolve together in a dramatic animated replay.
+
+Light, High-Impact Decisions: Instead of sprawling, 20-step Risk turns, players manage a strict, tiny budget of orders per round. Every tap is readable on a phone screen and packed with mind-game potential.
+
+100% Symmetrical Fairness: All factions have identical rules, units, and action budgets. Faction choice is purely cosmetic. All strategic asymmetry emerges organically from starting geography and shifting map hazards.
+
+Living, Dynamic Maps: Inspired by Risk’s Blizzard setting and 18th-century military campaigns, the board actively mutates—rivers freeze into bridges, coastal sea lanes blockade, and blizzards seal off mountain passes.
+
+3. Target Audience, Player Count & Session Length
+
+Target Audience: Casual-to-midcore mobile strategy fans, board game players who love Risk, Diplomacy, or Polytopia-style quick matches, and friend groups looking for social multiplayer games.
+
+Player Count: 2 to 6 players (supports any mix of human players and AI bots).
+
+Session Length:
+
+Live Quick Play (35-second turn timers): 12 to 18 minutes per match.
+
+Asynchronous Friends Mode (12-to-24 hour turn timers): Played casually over a few days with push notifications whenever everyone locks in.
+
+4. Theme & Tone
+
+Light-Touch 18th-Century / Revolutionary War Inspiration: The game avoids dense historical lectures, fixed real-world borders, or rigid historical reenactments. Instead, it borrows the sensory flavor and military geography of the American Revolutionary War—woodcut cartography, brass compasses, fife-and-drum audio cues, star forts, naval blockades, and harsh winter encampments—applied to crisp, fictionalized, highly replayable maps.
+
+Tone: Tactile, crisp, and dramatic—like moving wooden blocks and tin soldiers across an antique campaign table while a storm rolls across the glass.
+
+2. Core Game Loop & Simultaneous Turn Structure
+
+5. Match Setup
+
+Lobby Configuration: Host selects player count (2–6), turn timer (Live 35s / Live 60s / Async 24h), Victory Mode, Curated Map, and active Dynamic Weather/Terrain modifiers.
+
+Cosmetic Faction Selection: Players pick one of six distinct, high-contrast 18th-century uniform colors and regimental banners:
+
+Continental Navy (Deep Blue & Buff)
+
+Royal Crimson (Scarlet & White)
+
+Hessian Emerald (Forest Green & Gold)
+
+Bourbon Ivory (Cream & Sky Blue)
+
+Frontier Ochre (Burnt Orange & Charcoal)
+
+Burgundy Guard (Wine Red & Silver)
+
+Balanced Territory Distribution:
+
+Each player is dealt an equal number of starting territories (e.g., 4 territories each on a 24-territory map) spaced fairly across the board, with neutral garrisoned territories (1–2 neutral troops) separating starting clusters so nobody is eliminated on Turn 1.
+
+Each player starts with an equal pool of reserve troops to place during Round 1.
+
+6. The Simultaneous Turn Phases
+
+Every round follows a brisk, four-step loop:
+
+Phase 1: Forecast & Reinforce (Shared Clock — First ~10s)
+
+Players inspect the board, check the Weather Forecast Overlay (which shows exactly which territories or borders will freeze, thaw, or open next round), and receive their round’s new reinforcements.
+
+Phase 2: Private Order Planning (Shared Clock — Remaining Timer)
+
+Players secretly assign their reinforcements and draw their limited movement/fortify orders on their phone.
+
+Players can freely undo, adjust troop sliders, or redraw arrows until they hit "Lock Orders" (or the timer expires). Once all players lock in, the round advances immediately without waiting out the clock.
+
+Phase 3: Simultaneous Resolution & Dispatch Replay (4–6 Seconds)
+
+All players' orders are revealed simultaneously! The camera smoothly zooms out slightly to play a crisp, animated "Dispatch Replay" showing fortifications building, reinforcements arriving, arrows launching at once, mid-border collisions, and battles resolving.
+
+Players can tap a "Replay Last Turn" button anytime during the next planning phase to re-watch what happened.
+
+Phase 4: World Shift (2 Seconds)
+
+Telegraphed weather and map changes take effect: blizzards sweep in, rivers freeze or crack open, sea lanes shift, and the round counter ticks forward.
+
+7. Order Budget & Action Types
+
+To keep turns light, fast, and effortless on a 6-inch phone screen, every player has the exact same streamlined budget each round—boiling decisions down to just Reinforce, March, or Entrench:
+
+1. Reinforcement Placement (1 Pool — Max 2 Targets):
+
+Players receive new troops based on territories held ($\lfloor \text{Territories} / 3 \rfloor$, minimum 3) plus any held Region/Landmark bonuses.
+
+Anti-Teleportation Rule: Reinforcements can be split across at most 2 owned territories per round, and any territory that receives reinforcements cannot issue an outgoing March order on that same turn. This prevents players from "teleporting" newly spawned armies straight onto an enemy border in a single round.
+
+2. Tactical Orders (Maximum 3 Orders Total per Round):
+
+Each player can issue up to 3 orders per round (plus +1 bonus order if they control a Command Arsenal landmark). Each territory can only execute 1 action per round.
+
+Order Type A — March / Attack (Arrow): Send a chosen number of troops (leaving at least 1 behind to garrison) from an owned territory into an adjacent connected territory. (Contextual Bonus: Sending a small 1–2 troop March automatically acts as a light scouting detachment capable of crossing Flooded Marshes without needing a separate order type.)
+
+Order Type B — Entrench / Fortify (Shield): Spend the order on an owned territory to build field earthworks for this round. That territory gains a +25% defensive combat bonus (rounded up) against all incoming attacks this round, and troops inside ignore blizzard attrition.
+
+3. Simultaneous Resolution & Combat Rules
+
+8. Order of Operations
+
+Because everyone moves at once, the game engine resolves every round in a strict, deterministic sequence so outcomes always make intuitive sense:
+
+Step 1 — Entrenchments & Reinforcements:
+
+All Entrench orders activate first.
+
+All newly placed Reinforcements deploy onto their target territories (fortifying borders against incoming attacks, while those reinforced territories remain locked from marching until next turn).
+
+Step 2 — Head-On Border Collisions:
+
+If Player A marches from Territory X $\rightarrow$ Y while Player B simultaneously marches from Territory Y $\rightarrow$ X along the exact same border, their armies meet on the border before reaching either territory.
+
+Step 3 — Follow-Through & Standard Marches:
+
+Troops moving into friendly owned territories transfer cleanly.
+
+If a defender vacates Territory Y by marching toward Territory Z while Player A marches into Territory Y from Territory X (follow-through movement), Territory Y's marching army leaves cleanly first, and Player A engages only the remaining garrison left behind in Territory Y.
+
+Step 4 — Single & Multi-Way Territory Combat:
+
+All armies arriving at neutral or enemy territories resolve combat simultaneously.
+
+9. Collision Edge Cases
+
+Head-On Border Clash (A $\rightarrow$ B vs. B $\rightarrow$ A):
+
+The two marching forces fight on the border first using standard combat math. The smaller force is wiped out; the surviving force continues into the enemy territory with its remaining troops to fight whatever garrison was left behind.
+
+Tie on the border: Both marching armies mutually annihilate each other, leaving both original territories intact with their remaining garrisons.
+
+Vacated Territory (Follow-Through / Musical Chairs):
+
+Because every March must leave at least 1 garrison troop behind, vacating a territory never leaves it empty. If Player A marches out of Territory X toward Y while Player C attacks X from Z, Player A's army departs first and Player C fights the remaining garrison in X.
+
+Simultaneous Attack on a Neutral or Third-Party Territory:
+
+If Player A and Player B both attack Territory C (owned by Neutral or Player D) in the same round, all forces clash in a single simultaneous three-way battle:
+
+Each side deals damage based on its modified combat power against the other factions present.
+
+Whoever has the single largest surviving force claims Territory C.
+
+Tie-Breaker Rule: If both attackers survive with the exact same troop count (e.g., 2 troops each after eliminating the defender), neither captures the tile—both attackers bounce back to their originating territories with 1 surviving troop each, and Territory C remains with its previous owner at 1 garrison troop.
+
+10. Combat Math
+
+To guarantee fairness in a simultaneous game where players cannot react mid-turn, Winter Quarters uses 100% Deterministic Combat Math (zero hidden dice rolls) paired with a live Exact Casualty Preview:
+
+Base Combat Power: Each troop contributes 1.0 Power.
+
+Terrain & Order Modifiers (Applied to Effective Power):
+
+Entrenched Defender: +25% Power (minimum +1 bonus power).
+
+Star Fort Landmark: +35% Power for the defender.
+
+River Crossing (Unfrozen Bridge): Attackers suffer -15% Power.
+
+Dense Woods (Ambush Terrain): Attackers sending 6+ troops suffer -1 flat troop loss before main combat resolves.
+
+Deterministic Resolution Formula:
+
+Total losses for each side equal the opponent’s Effective Power (rounded to the nearest whole number), resolved simultaneously.
+
+Example: 6 Attackers (6.0 Power) attack 4 Entrenched Defenders ($4 \times 1.25 = 5.0$ Power). Both sides trade simultaneously: Defenders take 6 casualties (wiped out), Attackers take 5 casualties (1 survivor captures the territory).
+
+UI Guarantee: When dragging an attack arrow onto a visible enemy territory, a crisp preview badge shows the exact outcome based on current visible troops (e.g., Win: +2 Left or Lose: Defender Holds with 1), leaving the mind-game tension entirely on what reinforcements, entrenchments, or marches your opponent secretly ordered.
+
+4. Dynamic Maps, Terrain & Environmental Hazards
+
+11. Map Structure & Scale
+
+Territory Count: Compact, phone-friendly boards ranging from 20 territories (2–3 players) to 32 territories (4–6 players)—large enough for flanking, small enough to view without constant pinch-zooming.
+
+Regions (Continents): Maps are grouped into 4 to 6 color-tinted geographic regions (e.g., Northern Highlands, The Tidewater, Central Valley, The Archipelago). Holding every territory in a region awards +2 to +4 bonus reinforcements per round.
+
+Contested Neutral Landmarks (Symmetrical Objectives):
+
+Star Fort: Grants +35% defense to whoever holds it.
+
+Harbor Port: Connects to shifting sea lanes and grants +1 reinforcement.
+
+Command Arsenal: Grants +1 Tactical Order slot (raising the holder’s cap from 3 orders to 4) while controlled.
+
+12. Dynamic Map Mechanics (Inspired by 18th-Century Campaigns)
+
+To keep turns easy to parse on mobile, launch maps feature 3 core, high-impact dynamic weather systems (plus optional Wilderness Fog as an advanced toggle):
+
+Nor'easter Blizzards (Valley Forge Condition):
+
+Behavior: A storm front spawns over 2–4 connected territories and drifts across the map every 2 rounds.
+
+Effect: Frozen territories are completely sealed—no marches in or out. Any un-entrenched stack of 4+ troops inside a blizzard loses 1 troop per round to winter attrition.
+
+Deep Freeze Rivers (Delaware Crossing Condition):
+
+Behavior: Major rivers divide regions and normally only allow crossing at 1 or 2 narrow bridges (at a -15% attack penalty). Every 3rd or 4th round, a Deep Freeze hits.
+
+Effect: For 1 round, the river freezes solid—every riverbank territory becomes directly connected to the territory across the water with no crossing penalty, enabling surprise mass crossings before the ice thaws and strands overextended armies.
+
+Shifting Sea Lanes & Tidal Blockades (Yorktown & Swamp Fox Condition):
+
+Behavior: Coastal Harbor Ports and low-lying coastal marshes connect via dotted naval/tidal routes. Every 2 rounds, shifting naval blockades and high tides rotate which coastal routes are open.
+
+Effect: Open routes allow full marches across water/marshes; blockaded or flooded routes seal off heavy armies, allowing only light 1–2 troop scouting marches to slip through.
+
+Optional Advanced Modifier — Wilderness Fog (Saratoga Frontier):
+
+Behavior: Toggleable in custom lobbies. Thickly forested inland territories obscure exact troop numbers from players who don't border them directly (displaying Low / Med / High icons instead of exact counts), rewarding border scouting.
+
+13. Telegraphing & Forecasting Rules
+
+Dynamic maps only feel fair when players can outsmart them rather than get blindsided:
+
+1-Round Advance Warning: Every environmental shift is clearly telegraphed on the map one full round before it happens.
+
+Visual Cues: Gathering storm clouds and frost outlines appear over territories about to freeze; cracking blue ice lines show rivers about to thaw; dotted red blockade flags appear on coastal routes closing next round.
+
+Tactical Mind Games: Knowing a river freezes next turn lets players stage troops on the riverbank this turn—which alerts observant neighbors to rush reinforcements or entrench the opposite shore.
+
+5. Win Conditions, Pacing, Diplomacy & Anti-Stalemate Systems
+
+14. Victory Modes
+
+Matches end briskly through one of three selectable Victory Modes designed to minimize Free-for-All dogpiling and kingmaking:
+
+Landmark Dominion (Default for 4–6 Player FFA): Hold 3 out of 4 central Landmarks simultaneously at the end of a resolution phase—or hold the highest Control Point score at Round 14 (1 point per territory + 3 points per Landmark held). Because landmarks are concentrated in the center, leaders cannot turtle in a corner, and rivals must contest the center rather than endlessly dogpiling one player's backline.
+
+Conquest Threshold (Default for 2–3 Players): First player to control 65% of all playable territories (or eliminate all rivals) at the end of a resolution phase wins immediately, eliminating tedious "mop-up" rounds.
+
+Classic Total Elimination: Traditional Risk style—be the last commander standing.
+
+15. Non-Verbal Diplomacy & Anti-Kingmaking Rules
+
+In a 4-to-6 player simultaneous game, silent coordination prevents frustrating chaos without enabling toxic chat or pre-arranged teaming:
+
+Tactical Map Pings (2 per Round): During the planning phase, players can drop non-binding map pings visible to all players—such as a Crossed Swords ("Target Here"), White Flag / Olive Branch ("Truce Border"), or Warning Eye ("Watch This Front")—creating tense Diplomacy-style mind games in 35 seconds.
+
+Anti-Kingmaking Rule: Eliminated or collapsing players cannot donate territories; if a player disconnects or abandons a match, a neutral defensive AI immediately takes over their remaining garrisons so neighbors cannot harvest free unguarded tiles.
+
+Underdog Supply Cache: If a player drops to 2 or fewer territories while another player holds 10+, the underdog receives a one-time +3 Militia Reinforcement drop to stage a desperate counterattack.
+
+16. Escalation Rules (Anti-Stalemate)
+
+If a match reaches Round 12 without a winner, The Long Winter escalation triggers:
+
+Outer edge territories permanently freeze inward on Rounds 12, 14, and 16 (like a shrinking battle-royale zone), always leaving the central Landmark ring playable. At the end of Round 16 — or immediately if no unsealed territories remain — Winter Armistice ends the match and awards victory to the highest Control Point score (1 point per territory + 3 per Landmark held; troop-count tie-breaker).
+
+6. Mobile UI/UX & Visual Presentation
+
+17. Art Direction & Map Readability
+
+Visual Style: Clean, modern vector interpretation of an 18th-century engraved parchment campaign map—warm cream/parchment landmasses, muted sage/ochre region tints, deep Prussian-blue ink coastlines, and crisp compass-rose flourishes.
+
+High-Contrast Readability: Terrain textures stay subtle underneath bold, flat-shaded territory borders and large circular Troop Medallions (colored with the player's regimental color and crisp white numerals) so the board state is readable at a glance on a 6-inch phone screen.
+
+Weather Overlays: Stylized animated snowflakes, drifting cloud shadows, shimmering ice textures over frozen rivers, and animated rolling waves on active coastal lanes.
+
+18. Touch Ergonomics
+
+One-Handed Portrait or Landscape Support: Designed primarily for comfortable one-handed portrait play on phones (map in the upper 75%, compact order bar and Lock-In button in the thumb zone at the bottom), with full landscape support for tablets.
+
+Two-Tap or Drag-and-Release Orders:
+
+Tap an owned territory $\rightarrow$ tap an adjacent territory to draw a clean, curved Order Arrow displaying the exact deterministic combat preview.
+
+A compact Troop Slider Pill pops up right under your thumb (All, Half, -1, +1) so splitting stacks takes half a second.
+
+Double-tap an owned territory to assign an Entrench (Shield) order.
+
+Order Counter Pips: Three prominent wax-seal or musket-ball icons at the bottom of the screen show remaining orders (3/3 $\rightarrow$ 0/3), turning into a bold "LOCK IN ORDERS" button once ready.
+
+19. Audio & Feedback
+
+Tactile Soundscape:
+
+Planning: Crisp paper rustles, wooden block clicks, and wax-seal stamps when locking orders.
+
+Dispatch Replay: Snare drum rolls as arrows launch, rhythmic marching boots, cracking ice when crossing frozen rivers, cannon volleys and musket crackles on clashes, and howling wind when a blizzard sweeps across the board.
+
+Haptic Feedback: Subtle phone vibrations when locking in orders, when a blizzard freezes your border, and when a major battle resolves.
+
+7. Multiplayer, Modes & Replayability
+
+20. Game Modes
+
+Ranked / Casual Quick Play: Drop into a 4-player live match with 35-second simultaneous turns. Fast, tense, 15-minute sessions.
+
+Async Friends Table: Create a private room with a 4-digit invite code. Players take their turns whenever they have a spare minute during the day; as soon as the final player locks in, everyone gets a push notification to watch the round replay.
+
+Pass & Play (Local Tabletop Mode): Hand one phone around the table! A privacy curtain screen appears between players ("Pass phone to Red Commander — Tap to Reveal Map") so friends on a road trip or at a restaurant can play together offline.
+
+Solo Skirmish vs. AI: Practice against 1–5 AI commanders with distinct behavioral personalities (Cautious Entrencher, Aggressive Raider, Weather Opportunist) using identical symmetrical rules.
+
+21. Curated Map Pool & Randomized Hazard Seeds
+
+Rather than relying on unpredictable procedural map geometry that can create unfair spawns, Winter Quarters focuses on hand-balanced curated maps paired with Randomized Dynamic Hazard Seeds so every match feels fresh without sacrificing competitive fairness:
+
+Curated Launch Map Pool (8 Hand-Balanced Layouts):
+
+Twin Rivers: Two broad valleys split by a freezing central river.
+
+The Sound & Archipelago: Island clusters connected by shifting naval blockades.
+
+Appalachian Ridge: Narrow mountain passes prone to Nor'easter blizzards.
+
+Tidewater Peninsula: Coastal hubs backed by flood-prone coastal marshes.
+
+Star-Fort Crossroads: Open central plains built around 4 contested landmarks.
+
+Hudson Narrows: A tight vertical corridor ideal for 2-player duels.
+
+Chesapeake Bay: Split peninsulas where controlling Harbor Ports unlocks flanking sea lanes.
+
+The Frozen Frontier: A wide 32-territory basin built for 6-player chaos.
+
+Randomized Weather & Landmark Seeds: Every match generates a shareable Hazard Seed that randomizes where initial blizzards form, which rivers freeze on which cycle, and which coastal sea lanes open first—preventing memorized openings while keeping map geography balanced.
+
+Custom Match Mutators: Just like Risk’s Blizzard toggle, custom lobbies let players toggle individual conditions on or off (Blizzards, Freezing Rivers, Shifting Blockades, Wilderness Fog, and Long Winter Escalation).

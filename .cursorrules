@@ -1,0 +1,50 @@
+# Winter Quarters simulation rules
+
+These rules apply to every change. Source of truth: `docs/gdd.md` and `docs/roadmap.md`.
+
+## Deterministic combat
+
+Round resolution is a pure function of match state, locked orders, the map graph, and the hazard seed. The same inputs must deep-equal the same next state and the same ordered dispatch-event log.
+
+- Combat has no dice and no hidden rolls. Each troop is 1.0 power. Entrenched defenders get +25% power (minimum +1). A Star Fort gives the defender +35% power. An unfrozen river crossing gives attackers -15% power. Dense woods remove 1 troop from an attacking stack of 6+ before the exchange. Each side loses the opponent's effective power, rounded to the nearest integer, applied at the same time.
+- Border ties annihilate both marching stacks and leave both garrisons. A multi-way capture tie bounces each tied attacker home with 1 troop and leaves the territory with its previous owner at 1 garrison.
+- Do not call `Math.random`, `crypto.randomUUID` for outcomes, `Date.now`, or unordered iteration that can change who wins. Sort by stable ids before multi-way battles.
+- Weather is the only seeded randomness. Derive active hazards and the one-round forecast from map id + hazard seed + round number with an in-repo PRNG (Mulberry32 or Xoshiro128**). Do not ship weather arrays over the network.
+
+```ts
+// Forbidden in resolution
+const roll = Math.random();
+
+// Required shape
+export function resolveRound(input: ResolutionInput): ResolutionResult {}
+```
+
+## Zero engine dependencies in /core-sim
+
+`core-sim` is the headless rules library. The server and the client both run this package; neither reimplements combat.
+
+- `core-sim` dependencies stay empty. Dev dependencies are limited to TypeScript and Vitest.
+- Do not import Godot, Unity, React, React Native, Flutter, Canvas, Skia, DOM, audio, haptics, or a renderer.
+- Do not import Node I/O (`node:fs`, `node:net`, `node:http`, `process.env`). The package must stay runnable in a client preview as well as on the server.
+- Graphics, timers, lobbies, and persistence belong in `server` or a future client, and they call into `core-sim`.
+
+```ts
+// Forbidden inside core-sim
+import { Node } from "godot";
+import fs from "node:fs";
+
+// Allowed
+export function validateOrders(state: MatchState, orders: TurnOrder): ValidationResult {}
+```
+
+## Strict order caps
+
+Reject illegal orders. Do not silently drop extras and continue.
+
+- Reinforcements split across at most 2 owned territories. A territory that received reinforcements cannot March that round.
+- Tactical orders (March or Entrench) are at most 3, or 4 only while that player holds a Command Arsenal.
+- Each territory executes at most one action per round. A March leaves at least 1 garrison troop.
+- Map pings are at most 2. They are non-binding and never change resolution.
+- Caps are the constants in `core-sim`. Lobby options do not raise them. The Command Arsenal bonus is derived from who holds the landmark.
+
+Resolution order is fixed: entrench, then reinforcements; head-on border clashes; friendly transfers and follow-through; then single and multi-way combat, victory, underdog supply, and Long Winter checks. Emit dispatch events in that order.

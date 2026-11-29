@@ -1,0 +1,205 @@
+import type { MapGraph } from "./map-graph.js";
+import type { MatchState } from "./match-state.js";
+import { ORDER_CAPS, tacticalOrderCap } from "./order-caps.js";
+import { evaluateMarchPassability } from "./passability.js";
+import { playerHoldsCommandArsenal, reinforcementIncome } from "./reinforcements.js";
+import type { SchemaIssue } from "./schema.js";
+import type { TurnOrderPayload } from "./turn-order.js";
+
+export interface OrderValidationResult {
+  readonly ok: boolean;
+  readonly issues: readonly SchemaIssue[];
+}
+
+/**
+ * Full order validation against live match state.
+ * Rejects illegal orders — never clamps and continues.
+ */
+export function validateOrders(
+  state: MatchState,
+  map: MapGraph,
+  orders: TurnOrderPayload,
+): OrderValidationResult {
+  const issues: SchemaIssue[] = [];
+
+  if (state.mapId !== map.id) {
+    issues.push({ path: "$", message: "map id does not match match state" });
+  }
+  if (orders.roundNumber !== state.roundNumber) {
+    issues.push({ path: "$.roundNumber", message: "round number does not match match state" });
+  }
+  if (state.phase !== "planning" && state.phase !== "forecast") {
+    issues.push({ path: "$", message: "orders are only accepted during planning" });
+  }
+  if (state.winnerId !== null) {
+    issues.push({ path: "$", message: "match is already over" });
+  }
+
+  const player = state.players.find((entry) => entry.playerId === orders.playerId);
+  if (player === undefined) {
+    issues.push({ path: "$.playerId", message: "unknown player" });
+    return { ok: false, issues };
+  }
+  if (player.isEliminated) {
+    issues.push({ path: "$.playerId", message: "eliminated players cannot submit orders" });
+  }
+
+  const holdsArsenal = playerHoldsCommandArsenal(state, map, orders.playerId);
+  const tacticalCap = tacticalOrderCap(holdsArsenal);
+  if (orders.reinforcements.length > ORDER_CAPS.reinforcementTargets) {
+    issues.push({
+      path: "$.reinforcements",
+      message: `at most ${ORDER_CAPS.reinforcementTargets} reinforcement targets`,
+    });
+  }
+  if (orders.tacticalOrders.length > tacticalCap) {
+    issues.push({
+      path: "$.tacticalOrders",
+      message: `at most ${tacticalCap} tactical orders`,
+    });
+  }
+  if (orders.mapPings.length > ORDER_CAPS.mapPings) {
+    issues.push({
+      path: "$.mapPings",
+      message: `at most ${ORDER_CAPS.mapPings} map pings`,
+    });
+  }
+
+  const income = reinforcementIncome(state, map, orders.playerId);
+  const placed = orders.reinforcements.reduce((sum, entry) => sum + entry.troopCount, 0);
+  if (placed !== income) {
+    issues.push({
+      path: "$.reinforcements",
+      message: `must place exactly ${income} reinforcement troops`,
+    });
+  }
+
+  const reinforced = new Set<string>();
+  for (let index = 0; index < orders.reinforcements.length; index += 1) {
+    const placement = orders.reinforcements[index]!;
+    const path = `$.reinforcements[${index}]`;
+    if (reinforced.has(placement.territoryId)) {
+      issues.push({ path: `${path}.territoryId`, message: "duplicate territory" });
+    }
+    reinforced.add(placement.territoryId);
+    const tile = state.territories.find(
+      (territory) => territory.territoryId === placement.territoryId,
+    );
+    if (tile === undefined) {
+      issues.push({ path: `${path}.territoryId`, message: "unknown territory" });
+      continue;
+    }
+    if (tile.ownerId !== orders.playerId) {
+      issues.push({ path: `${path}.territoryId`, message: "can only reinforce owned territories" });
+    }
+    if (placement.troopCount < 1) {
+      issues.push({ path: `${path}.troopCount`, message: "expected at least 1 troop" });
+    }
+  }
+
+  const acted = new Set<string>();
+  for (let index = 0; index < orders.tacticalOrders.length; index += 1) {
+    const order = orders.tacticalOrders[index]!;
+    const path = `$.tacticalOrders[${index}]`;
+    if (order.type === "entrench") {
+      if (acted.has(order.territoryId)) {
+        issues.push({ path, message: "territory already ordered" });
+      }
+      acted.add(order.territoryId);
+      const tile = state.territories.find(
+        (territory) => territory.territoryId === order.territoryId,
+      );
+      if (tile === undefined) {
+        issues.push({ path: `${path}.territoryId`, message: "unknown territory" });
+        continue;
+      }
+      if (tile.ownerId !== orders.playerId) {
+        issues.push({ path: `${path}.territoryId`, message: "can only entrench owned territories" });
+      }
+      continue;
+    }
+
+    if (acted.has(order.fromId)) {
+      issues.push({ path, message: "territory already ordered" });
+    }
+    acted.add(order.fromId);
+    if (reinforced.has(order.fromId)) {
+      issues.push({ path, message: "reinforced territory cannot march" });
+    }
+
+    const fromTile = state.territories.find(
+      (territory) => territory.territoryId === order.fromId,
+    );
+    if (fromTile === undefined) {
+      issues.push({ path: `${path}.fromId`, message: "unknown territory" });
+      continue;
+    }
+    if (fromTile.ownerId !== orders.playerId) {
+      issues.push({ path: `${path}.fromId`, message: "can only march from owned territories" });
+    }
+    if (order.troopCount < 1) {
+      issues.push({ path: `${path}.troopCount`, message: "expected at least 1 troop" });
+    }
+    if (fromTile.troopCount - order.troopCount < ORDER_CAPS.minGarrison) {
+      issues.push({
+        path: `${path}.troopCount`,
+        message: `must leave at least ${ORDER_CAPS.minGarrison} garrison troop`,
+      });
+    }
+
+    const pass = evaluateMarchPassability(
+      map,
+      state.activeHazards,
+      order.fromId,
+      order.toId,
+      order.troopCount,
+    );
+    if (!pass.ok) {
+      issues.push({ path, message: pass.reason ?? "illegal march" });
+    }
+  }
+
+  for (let index = 0; index < orders.mapPings.length; index += 1) {
+    const ping = orders.mapPings[index]!;
+    if (!map.territories.some((territory) => territory.id === ping.territoryId)) {
+      issues.push({
+        path: `$.mapPings[${index}].territoryId`,
+        message: "unknown territory",
+      });
+    }
+  }
+
+  return { ok: issues.length === 0, issues };
+}
+
+export function validateAllOrders(
+  state: MatchState,
+  map: MapGraph,
+  orders: readonly TurnOrderPayload[],
+): OrderValidationResult {
+  const issues: SchemaIssue[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; index < orders.length; index += 1) {
+    const payload = orders[index]!;
+    if (seen.has(payload.playerId)) {
+      issues.push({ path: `$[${index}].playerId`, message: "duplicate player orders" });
+    }
+    seen.add(payload.playerId);
+    const result = validateOrders(state, map, payload);
+    for (const issue of result.issues) {
+      issues.push({ path: `$[${index}]${issue.path.slice(1)}`, message: issue.message });
+    }
+  }
+
+  for (const player of state.players) {
+    if (player.isEliminated) continue;
+    if (!seen.has(player.playerId)) {
+      issues.push({
+        path: "$",
+        message: `missing orders for player ${player.playerId}`,
+      });
+    }
+  }
+
+  return { ok: issues.length === 0, issues };
+}

@@ -1,0 +1,411 @@
+{
+  "matchesPlayed": 3200,
+  "maps": [
+    {
+      "mapId": "twin-rivers",
+      "playerCount": 2,
+      "matches": 400,
+      "draws": 54,
+      "drawRate": 0.135,
+      "avgRounds": 38.4775,
+      "medianRounds": 40,
+      "p90Rounds": 40,
+      "equalShare": 0.5,
+      "maxSpawnDelta": 0.09499999999999997,
+      "spawnWinRates": [
+        {
+          "slot": 0,
+          "games": 400,
+          "wins": 162,
+          "winRate": 0.405,
+          "deltaFromEqual": -0.09499999999999997
+        },
+        {
+          "slot": 1,
+          "games": 400,
+          "wins": 184,
+          "winRate": 0.46,
+          "deltaFromEqual": -0.03999999999999998
+        }
+      ],
+      "personalityWinRates": [
+        {
+          "personality": "cautious_entrencer",
+          "games": 276,
+          "wins": 71,
+          "winRate": 0.2572463768115942
+        },
+        {
+          "personality": "aggressive_raider",
+          "games": 258,
+          "wins": 136,
+          "winRate": 0.5271317829457365
+        },
+        {
+          "personality": "weather_opportunist",
+          "games": 266,
+          "wins": 139,
+          "winRate": 0.5225563909774437
+        }
+      ]
+    },
+    {
+      "mapId": "sound-archipelago",
+      "playerCount": 2,
+      "matches": 400,
+      "draws": 45,
+      "drawRate": 0.1125,
+      "avgRounds": 39.93,
+      "medianRounds": 40,
+      "p90Rounds": 40,
+      "equalShare": 0.5,
+      "maxSpawnDelta": 0.07,
+      "spawnWinRates": [
+        {
+          "slot": 0,
+          "games": 400,
+          "wins": 183,
+          "winRate": 0.4575,
+          "deltaFromEqual": -0.04249999999999998
+        },
+        {
+          "slot": 1,
+          "games": 400,
+          "wins": 172,
+          "winRate": 0.43,
+          "deltaFromEqual": -0.07
+        }
+      ],
+      "personalityWinRates": [
+        {
+          "personality": "cautious_entrencer",
+          "games": 256,
+          "wins": 52,
+          "winRate": 0.203125
+        },
+        {
+          "personality": "aggressive_raider",
+          "games": 273,
+          "wins": 147,
+          "winRate": 0.5384615384615384
+        },
+        {
+          "personality": "weather_opportunist",
+          "games": 271,
+          "wins": 156,
+          "winRate": 0.5756457564575646
+        }
+      ]
+    },
+    {
+      "mapId": "appalachian-ridge",
+      "playerCount": 2,
+      "matches": 400,
+      "draws": 7,
+      "drawRate": 0.0175,
+      "avgRounds": 39.665,
+      "medianRounds": 40,
+      "p90Rounds": 40,
+      "equalShare": 0.5,
+      "maxSpawnDelta": 0.010000000000000009,
+      "spawnWinRates": [
+        {
+          "slot": 0,
+          "games": 400,
+          "wins": 196,
+          "winRate": 0.49,
+          "deltaFromEqual": -0.010000000000000009
+        },
+        {
+          "slot": 1,
+          "games": 400,
+          "wins": 197,
+          "winRate": 0.4925,
+          "deltaFromEqual": -0.007500000000000007
+        }
+      ],
+      "personalityWinRates": [
+        {
+          "personality": "cautious_entrencer",
+          "games": 262,
+          "wins": 91,
+          "winRate": 0.3473282442748092
+        },
+        {
+          "personality": "aggressive_raider",
+          "games": 269,
+          "wins": 119,
+          "winRate": 0.4423791821561338
+        },
+        {
+          "personality": "weather_opportunist",
+          "games": 269,
+          "wins": 183,
+          "winRate": 0.6802973977695167
+        }
+      ]
+    },
+    {
+      "mapId": "tidewater-peninsula",
+      "playerCount": 2,
+      "matches": 400,
+      "draws": 22,
+      "drawRate": 0.055,
+      "avgRounds": 36.5075,
+      "medianRounds": 40,
+      "p90Rounds": 40,
+      "equalShare": 0.5,
+      "maxSpawnDelta": 0.08250000000000002,
+      "spawnWinRates": [
+        {
+          "slot": 0,
+          "games": 400,
+          "wins": 211,
+          "winRate": 0.5275,
+          "deltaFromEqual": 0.02749999999999997
+        },
+        {
+          "slot": 1,
+          "games": 400,
+          "wins": 167,
+          "winRate": 0.4175,
+          "deltaFromEqual": -0.08250000000000002
+        }
+      ],
+      "personalityWinRates": [
+        {
+          "personality": "cautious_entrencer",
+          "games": 270,
+          "wins": 127,
+          "winRate": 0.4703703703703704
+        },
+        {
+          "personality": "aggressive_raider",
+          "games": 263,
+          "wins": 86,
+          "winRate": 0.3269961977186312
+        },
+        {
+          "personality": "weather_opportunist",
+          "games": 267,
+          "wins": 165,
+          "winRate": 0.6179775280898876
+        }
+      ]
+    },
+    {
+      "mapId": "star-fort-crossroads",
+      "playerCount": 2,
+      "matches": 400,
+      "draws": 23,
+      "drawRate": 0.0575,
+      "avgRounds": 39.9375,
+      "medianRounds": 40,
+      "p90Rounds": 40,
+      "equalShare": 0.5,
+      "maxSpawnDelta": 0.09499999999999997,
+      "spawnWinRates": [
+        {
+          "slot": 0,
+          "games": 400,
+          "wins": 215,
+          "winRate": 0.5375,
+          "deltaFromEqual": 0.03749999999999998
+        },
+        {
+          "slot": 1,
+          "games": 400,
+          "wins": 162,
+          "winRate": 0.405,
+          "deltaFromEqual": -0.09499999999999997
+        }
+      ],
+      "personalityWinRates": [
+        {
+          "personality": "cautious_entrencer",
+          "games": 268,
+          "wins": 109,
+          "winRate": 0.40671641791044777
+        },
+        {
+          "personality": "aggressive_raider",
+          "games": 273,
+          "wins": 122,
+          "winRate": 0.4468864468864469
+        },
+        {
+          "personality": "weather_opportunist",
+          "games": 259,
+          "wins": 146,
+          "winRate": 0.5637065637065637
+        }
+      ]
+    },
+    {
+      "mapId": "hudson-narrows",
+      "playerCount": 2,
+      "matches": 400,
+      "draws": 13,
+      "drawRate": 0.0325,
+      "avgRounds": 39.7525,
+      "medianRounds": 40,
+      "p90Rounds": 40,
+      "equalShare": 0.5,
+      "maxSpawnDelta": 0.03749999999999998,
+      "spawnWinRates": [
+        {
+          "slot": 0,
+          "games": 400,
+          "wins": 185,
+          "winRate": 0.4625,
+          "deltaFromEqual": -0.03749999999999998
+        },
+        {
+          "slot": 1,
+          "games": 400,
+          "wins": 202,
+          "winRate": 0.505,
+          "deltaFromEqual": 0.0050000000000000044
+        }
+      ],
+      "personalityWinRates": [
+        {
+          "personality": "cautious_entrencer",
+          "games": 281,
+          "wins": 124,
+          "winRate": 0.4412811387900356
+        },
+        {
+          "personality": "aggressive_raider",
+          "games": 253,
+          "wins": 124,
+          "winRate": 0.4901185770750988
+        },
+        {
+          "personality": "weather_opportunist",
+          "games": 266,
+          "wins": 139,
+          "winRate": 0.5225563909774437
+        }
+      ]
+    },
+    {
+      "mapId": "chesapeake-bay",
+      "playerCount": 2,
+      "matches": 400,
+      "draws": 33,
+      "drawRate": 0.0825,
+      "avgRounds": 39.8075,
+      "medianRounds": 40,
+      "p90Rounds": 40,
+      "equalShare": 0.5,
+      "maxSpawnDelta": 0.0675,
+      "spawnWinRates": [
+        {
+          "slot": 0,
+          "games": 400,
+          "wins": 194,
+          "winRate": 0.485,
+          "deltaFromEqual": -0.015000000000000013
+        },
+        {
+          "slot": 1,
+          "games": 400,
+          "wins": 173,
+          "winRate": 0.4325,
+          "deltaFromEqual": -0.0675
+        }
+      ],
+      "personalityWinRates": [
+        {
+          "personality": "cautious_entrencer",
+          "games": 258,
+          "wins": 13,
+          "winRate": 0.050387596899224806
+        },
+        {
+          "personality": "aggressive_raider",
+          "games": 270,
+          "wins": 193,
+          "winRate": 0.7148148148148148
+        },
+        {
+          "personality": "weather_opportunist",
+          "games": 272,
+          "wins": 161,
+          "winRate": 0.5919117647058824
+        }
+      ]
+    },
+    {
+      "mapId": "frozen-frontier",
+      "playerCount": 2,
+      "matches": 400,
+      "draws": 14,
+      "drawRate": 0.035,
+      "avgRounds": 39.59,
+      "medianRounds": 40,
+      "p90Rounds": 40,
+      "equalShare": 0.5,
+      "maxSpawnDelta": 0.03249999999999997,
+      "spawnWinRates": [
+        {
+          "slot": 0,
+          "games": 400,
+          "wins": 199,
+          "winRate": 0.4975,
+          "deltaFromEqual": -0.0025000000000000022
+        },
+        {
+          "slot": 1,
+          "games": 400,
+          "wins": 187,
+          "winRate": 0.4675,
+          "deltaFromEqual": -0.03249999999999997
+        }
+      ],
+      "personalityWinRates": [
+        {
+          "personality": "cautious_entrencer",
+          "games": 278,
+          "wins": 158,
+          "winRate": 0.5683453237410072
+        },
+        {
+          "personality": "aggressive_raider",
+          "games": 267,
+          "wins": 94,
+          "winRate": 0.352059925093633
+        },
+        {
+          "personality": "weather_opportunist",
+          "games": 255,
+          "wins": 134,
+          "winRate": 0.5254901960784314
+        }
+      ]
+    }
+  ],
+  "overallSpawnNote": "Spawn win-rates are per map layout; compare slots within each map for balance.",
+  "overallPersonality": [
+    {
+      "personality": "cautious_entrencer",
+      "games": 2149,
+      "wins": 745,
+      "winRate": 0.3466728711028385
+    },
+    {
+      "personality": "aggressive_raider",
+      "games": 2126,
+      "wins": 1021,
+      "winRate": 0.48024459078080906
+    },
+    {
+      "personality": "weather_opportunist",
+      "games": 2125,
+      "wins": 1223,
+      "winRate": 0.5755294117647058
+    }
+  ],
+  "overallAvgRounds": 39.2084375
+}
