@@ -81,13 +81,16 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
   const rooms = new Map<string, WaitingRoom>();
   const queues = new Map<string, QueueEntry[]>();
   const binding = new WeakMap<WebSocket, SeatBinding>();
-  const host = options.host ?? "127.0.0.1";
+  const host = ipv4Host(options.host ?? "127.0.0.1");
   const clientDist = resolveClientDist(options.clientDist);
 
   const httpServer = createServer((req, res) => {
     void handleHttp(req, res);
   });
-  const wss = new WebSocketServer({ server: httpServer });
+  const wss = new WebSocketServer({ server: httpServer, host });
+  wss.on("error", (error) => {
+    console.error(error);
+  });
 
   function handleTick(next: number): void {
     now = next;
@@ -357,6 +360,13 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     },
   };
+}
+
+/** Node cannot resolve bracketed `[::]`. Bind the IPv4 any-address instead. */
+export function ipv4Host(value: string | undefined): string {
+  const host = value?.trim();
+  if (!host || host === "::" || host === "[::]") return "0.0.0.0";
+  return host;
 }
 
 function mergeMutators(value: unknown): Mutators {

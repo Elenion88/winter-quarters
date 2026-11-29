@@ -20,6 +20,15 @@ afterEach(async () => {
 });
 
 describe("multiplayer server", () => {
+  it("binds IPv4 when asked for the IPv6 any-address", async () => {
+    for (const requested of ["::", "[::]"]) {
+      const server = await listen({ host: requested });
+      expect(server.host).toBe("0.0.0.0");
+      const health = await fetch(`${server.url}/health`);
+      expect(health.status).toBe(200);
+    }
+  });
+
   it("uses a 35s Quick Play clock and a 2s grace buffer", async () => {
     const server = await listen();
     const health = await fetch(`${server.url}/health`).then((res) => res.json() as Promise<{ quickPlayMs: number; graceMs: number }>);
