@@ -100,5 +100,8 @@ export function gameServerWs(): string {
     return configured;
   }
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${proto}//127.0.0.1:8787`;
+  // Vite dev stays on the local game port. The production bundle is served by
+  // that same process, so the socket uses the page origin (one deploy URL).
+  if (import.meta.env.DEV) return `${proto}//127.0.0.1:8787`;
+  return `${proto}//${window.location.host}`;
 }

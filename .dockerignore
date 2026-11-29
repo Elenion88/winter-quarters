@@ -1,0 +1,7 @@
+.git
+node_modules
+**/dist
+**/*.tsbuildinfo
+core-sim/maps/.backup-pre-lane-redraw
+core-sim/maps/.backup-pre-organic-fix
+core-sim/scripts/out

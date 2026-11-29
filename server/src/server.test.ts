@@ -3,10 +3,15 @@ import {
   STARTING_PLAYER_TROOPS,
   loadCuratedMap,
 } from "@winter-quarters/core-sim";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request, type IncomingMessage, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { GRACE_MS, QUICK_PLAY_MS } from "./constants.js";
 import type { PlayerView, ServerMessage } from "./protocol.js";
 import { startGameServer, type RunningServer } from "./server.js";
+import { serveClient } from "./static.js";
 
 const servers: RunningServer[] = [];
 
@@ -268,6 +273,48 @@ describe("multiplayer server", () => {
     const error = await c.message((message) => message.type === "error");
     expect(error.type === "error" ? error.message : "").toMatch(/round number/);
   });
+
+  it("serves the client bundle and the JSON API on one port", async () => {
+    const root = mkdtempSync(join(tmpdir(), "wq-client-"));
+    try {
+      mkdirSync(join(root, "assets"));
+      writeFileSync(join(root, "index.html"), "<!doctype html><title>Winter Quarters</title>");
+      writeFileSync(join(root, "assets", "app.js"), "console.log('quarters');\n");
+      const server = await listen({ clientDist: root });
+
+      const home = await fetch(`${server.url}/`);
+      expect(home.status).toBe(200);
+      expect(home.headers.get("content-type")).toContain("text/html");
+      expect(await home.text()).toContain("Winter Quarters");
+
+      const asset = await fetch(`${server.url}/assets/app.js`);
+      expect(asset.status).toBe(200);
+      expect(asset.headers.get("content-type")).toContain("javascript");
+      expect(asset.headers.get("cache-control")).toContain("immutable");
+
+      const health = await fetch(`${server.url}/health`);
+      expect(health.status).toBe(200);
+      expect((await health.json()) as { ok: boolean }).toEqual({
+        ok: true,
+        quickPlayMs: QUICK_PLAY_MS,
+        graceMs: GRACE_MS,
+      });
+
+      const missing = await fetch(`${server.url}/missing.js`);
+      expect(missing.status).toBe(404);
+
+      const escaped = await rawGet(server.url, "/%2e%2e/%2e%2e/package.json");
+      expect(escaped.status).not.toBe(200);
+
+      const blocked = fakeResponse();
+      expect(serveClient(root, { method: "GET" } as IncomingMessage, blocked.res, "/%2e%2e/%2e%2e/package.json")).toBe(
+        true,
+      );
+      expect(blocked.status).toBe(400);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 async function listen(
@@ -281,6 +328,36 @@ async function listen(
   });
   servers.push(server);
   return server;
+}
+
+function fakeResponse(): { status: number; res: ServerResponse } {
+  const box = { status: 0, res: null as unknown as ServerResponse };
+  box.res = {
+    writeHead(code: number) {
+      box.status = code;
+      return box.res;
+    },
+    end() {
+      return box.res;
+    },
+    headersSent: false,
+  } as unknown as ServerResponse;
+  return box;
+}
+
+function rawGet(url: string, path: string): Promise<{ status: number }> {
+  const parsed = new URL(url);
+  return new Promise((resolve, reject) => {
+    const req = request(
+      { hostname: parsed.hostname, port: parsed.port, path, method: "GET" },
+      (res) => {
+        res.resume();
+        res.on("end", () => resolve({ status: res.statusCode ?? 0 }));
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 function sequentialCodes(): () => string {

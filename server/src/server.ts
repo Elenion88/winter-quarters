@@ -14,6 +14,7 @@ import { randomRoomCode } from "./codes.js";
 import { GRACE_MS, QUICK_PLAY_MS } from "./constants.js";
 import { AuthoritativeMatch, sendJson } from "./match.js";
 import type { ClientMessage, ServerMessage } from "./protocol.js";
+import { resolveClientDist, serveClient } from "./static.js";
 
 export interface GameServerOptions {
   readonly port?: number;
@@ -27,11 +28,15 @@ export interface GameServerOptions {
   readonly quickPlayPlayers?: number;
   readonly nextCode?: () => string;
   readonly nextHazardSeed?: () => number;
+  /** Vite `client/dist`. When present, the same port serves the game UI. */
+  readonly clientDist?: string;
 }
 
 export interface RunningServer {
   readonly port: number;
+  readonly host: string;
   readonly url: string;
+  readonly clientDist: string | null;
   /** Advance the authoritative clock. Live tables resolve after deadline + grace. */
   tick(now: number): void;
   close(): Promise<void>;
@@ -76,6 +81,8 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
   const rooms = new Map<string, WaitingRoom>();
   const queues = new Map<string, QueueEntry[]>();
   const binding = new WeakMap<WebSocket, SeatBinding>();
+  const host = options.host ?? "127.0.0.1";
+  const clientDist = resolveClientDist(options.clientDist);
 
   const httpServer = createServer((req, res) => {
     void handleHttp(req, res);
@@ -122,6 +129,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
           needed: room.playerCount,
         });
       }
+      if (clientDist && serveClient(clientDist, req, res, url.pathname)) return;
       json(res, 404, { error: "not found" });
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : "bad request" });
@@ -330,14 +338,17 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
 
   await new Promise<void>((resolve, reject) => {
     httpServer.once("error", reject);
-    httpServer.listen(options.port ?? 0, options.host ?? "127.0.0.1", () => resolve());
+    httpServer.listen(options.port ?? 0, host, () => resolve());
   });
   const address = httpServer.address();
   const port = typeof address === "object" && address ? address.port : 0;
+  const advertise = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
 
   return {
     port,
-    url: `http://127.0.0.1:${port}`,
+    host,
+    url: `http://${advertise}:${port}`,
+    clientDist,
     tick: handleTick,
     async close() {
       if (timer) clearInterval(timer);

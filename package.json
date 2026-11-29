@@ -10,6 +10,7 @@
     "build": "tsc -b core-sim server && npm run build -w @winter-quarters/client",
     "typecheck": "tsc -b core-sim server && npm run typecheck -w @winter-quarters/client",
     "test": "npm run test -w @winter-quarters/core-sim && npm run test -w @winter-quarters/server",
+    "start": "npm run start -w @winter-quarters/server",
     "dev:client": "npm run dev -w @winter-quarters/client"
   },
   "engines": {

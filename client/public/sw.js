@@ -1,4 +1,4 @@
-const CACHE = "wq-shell-v2";
+const CACHE = "wq-shell-v3";
 const SHELL = [
   "/",
   "/manifest.json",
@@ -30,6 +30,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === "/health" || url.pathname === "/rooms" || url.pathname.startsWith("/rooms/")) return;
   if (
     url.pathname.startsWith("/@") ||
     url.pathname.startsWith("/src/") ||
