@@ -53,7 +53,7 @@ export function MapLegend() {
             <li>
               <span className="legend-swatch ice" />
               <span>
-                <strong>Frozen river</strong> — solid pale line; crossable only during a Deep Freeze
+                <strong>Frozen river</strong> — faint dashed until Deep Freeze; then a glowing ice bridge
               </span>
             </li>
             <li>
@@ -65,11 +65,11 @@ export function MapLegend() {
           <ul>
             <li>
               <span className="legend-swatch blizzard" />
-              <span>Local blizzard (snowflake) — that tile sealed</span>
+              <span>Local blizzard — frosted storm overlay + snowflake; that tile sealed</span>
             </li>
             <li>
               <span className="legend-swatch ice" />
-              <span>Long Winter — outer rings sealed (center playable through Round 16)</span>
+              <span>Long Winter — muted ice/slate outer rings with lock badge (center playable through Round 16)</span>
             </li>
             <li>
               <LegendDock kind="blocked" />

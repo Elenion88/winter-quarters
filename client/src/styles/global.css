@@ -607,7 +607,8 @@ h2,
   cursor: not-allowed;
 }
 
-.blizzard-active {
+.blizzard-active,
+.blizzard-storm-wash {
   animation: drift-snow 2.4s linear infinite;
 }
 
@@ -615,8 +616,23 @@ h2,
   animation: pulse-forecast 1.6s ease-in-out infinite;
 }
 
-.blizzard-seal-badge {
-  filter: drop-shadow(0 0 0.04px #fff);
+.blizzard-seal-badge,
+.long-winter-seal-badge {
+  filter: drop-shadow(0 0 0.05px rgba(255, 255, 255, 0.85));
+}
+
+.long-winter-tile,
+.long-winter-slate {
+  animation: long-winter-pulse 2.8s ease-in-out infinite;
+}
+
+.ice-bridge-glow,
+.ice-bridge-active {
+  animation: ice-bridge-pulse 1.5s ease-in-out infinite;
+}
+
+.frozen-river-idle {
+  animation: none;
 }
 
 .blizzard-forecast,
@@ -666,10 +682,30 @@ h2,
 
 @keyframes drift-snow {
   from {
-    opacity: 0.35;
+    opacity: 0.42;
   }
   to {
+    opacity: 0.72;
+  }
+}
+
+@keyframes long-winter-pulse {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes ice-bridge-pulse {
+  0%,
+  100% {
     opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
   }
 }
 

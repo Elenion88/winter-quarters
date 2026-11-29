@@ -348,12 +348,23 @@ export function MapView(props: MapViewProps) {
           <circle cx="0.3" cy="0.25" r="0.015" fill="rgba(60,50,30,0.06)" />
         </pattern>
         <pattern id="blizzard-seal" width="0.55" height="0.55" patternUnits="userSpaceOnUse">
-          <rect width="0.55" height="0.55" fill="rgba(210, 228, 245, 0.28)" />
+          <rect width="0.55" height="0.55" fill="rgba(186, 214, 240, 0.42)" />
           <path
-            d="M-0.05 0.55 L0.55 -0.05 M0.2 0.55 L0.8 -0.05"
+            d="M-0.05 0.55 L0.55 -0.05 M0.2 0.55 L0.8 -0.05 M0.45 0.55 L1.05 -0.05"
             fill="none"
-            stroke="rgba(255,255,255,0.55)"
-            strokeWidth="0.03"
+            stroke="rgba(255,255,255,0.7)"
+            strokeWidth="0.035"
+          />
+          <circle cx="0.12" cy="0.18" r="0.018" fill="rgba(255,255,255,0.55)" />
+          <circle cx="0.4" cy="0.38" r="0.014" fill="rgba(230,242,255,0.5)" />
+        </pattern>
+        <pattern id="long-winter-seal" width="0.6" height="0.6" patternUnits="userSpaceOnUse">
+          <rect width="0.6" height="0.6" fill="rgba(120, 142, 168, 0.38)" />
+          <path
+            d="M0 0.3 H0.6 M0.3 0 V0.6 M0.05 0.55 L0.55 0.05 M0.05 0.05 L0.55 0.55"
+            fill="none"
+            stroke="rgba(210, 226, 240, 0.45)"
+            strokeWidth="0.022"
           />
         </pattern>
         <mask id="water-only" maskUnits="userSpaceOnUse" x={bounds.minX} y={bounds.minY} width={bounds.width} height={bounds.height}>
@@ -398,16 +409,45 @@ export function MapView(props: MapViewProps) {
           {crossings.plan.routes.map((r) => {
             const meta = crossings.meta.get(r.key);
             const isSea = meta?.isSea ?? false;
-            const frozen = activeFreeze.has(r.key) || (meta?.edgeFrozen ?? false);
+            const isFrozenRiver = meta?.edgeFrozen ?? false;
+            // Solid glowing ice only while a Deep Freeze is active on this edge.
+            const deepFrozen = activeFreeze.has(r.key);
             const forecastIce = forecastFreeze.has(r.key);
             const blocked = activeBlockade.has(r.key);
             const forecastBlock = forecastBlockade.has(r.key);
             const active = props.selectedId === r.fromId || props.selectedId === r.toId;
+            // Dormant frozen rivers stay faint/dashed so Deep Freeze reads instantly.
+            if (isFrozenRiver && !deepFrozen && !forecastIce && !blocked && !forecastBlock) {
+              return (
+                <g key={r.key} className="river-link frozen-river-dormant" data-route={r.key}>
+                  <path
+                    d={r.path}
+                    fill="none"
+                    stroke="#082f49"
+                    strokeWidth={3.5}
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                    opacity={0.25}
+                  />
+                  <path
+                    d={r.path}
+                    fill="none"
+                    stroke="#b8d4e8"
+                    strokeWidth={2}
+                    vectorEffect="non-scaling-stroke"
+                    strokeDasharray="3 7"
+                    strokeLinecap="round"
+                    opacity={0.35}
+                    className="frozen-river-idle"
+                  />
+                </g>
+              );
+            }
             const stroke = blocked
               ? "#ef5350"
               : isSea
                 ? "#6ec6e6"
-                : frozen
+                : deepFrozen
                   ? "#d6f0ff"
                   : "#7dd3fc";
             return (
@@ -424,12 +464,24 @@ export function MapView(props: MapViewProps) {
                     className="lane-halo"
                   />
                 )}
+                {deepFrozen && (
+                  <path
+                    d={r.path}
+                    fill="none"
+                    stroke="#e8f7ff"
+                    strokeWidth={9}
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                    opacity={0.55}
+                    className="ice-bridge-glow"
+                  />
+                )}
                 {/* Dark casing separates the route from the ocean texture. */}
                 <path
                   d={r.path}
                   fill="none"
                   stroke="#082f49"
-                  strokeWidth={blocked ? 6 : 5.5}
+                  strokeWidth={blocked ? 6 : deepFrozen ? 6 : 5.5}
                   vectorEffect="non-scaling-stroke"
                   strokeLinecap="round"
                   opacity={0.92}
@@ -438,13 +490,15 @@ export function MapView(props: MapViewProps) {
                   d={r.path}
                   fill="none"
                   stroke={stroke}
-                  strokeWidth={blocked ? 3 : frozen ? 3.2 : 2.8}
+                  strokeWidth={blocked ? 3 : deepFrozen ? 3.6 : 2.8}
                   vectorEffect="non-scaling-stroke"
-                  strokeDasharray={frozen ? undefined : isSea ? "8 6" : "7 7"}
+                  strokeDasharray={deepFrozen ? undefined : isSea ? "8 6" : "7 7"}
                   strokeLinecap="round"
-                  className={active ? "lane-flow" : undefined}
+                  className={
+                    deepFrozen ? "ice-bridge-active" : active ? "lane-flow" : undefined
+                  }
                 />
-                {forecastIce && (
+                {forecastIce && !deepFrozen && (
                   <circle
                     cx={r.mid.x}
                     cy={r.mid.y}
@@ -516,35 +570,60 @@ export function MapView(props: MapViewProps) {
             const landFill = faction ? FACTION_THEMES[faction].landFill : regionFill;
             const selected = props.selectedId === node.id;
             const localBlizzard = activeBlizzard.has(node.id);
-            // Long Winter is map-scale — don't stripe every tile when it blankets the ridge.
-            const longWinterTile =
-              !longWinterBlanket && !localBlizzard && activeLongWinter.has(node.id);
-            const forecast = !localBlizzard && forecastBlizzard.has(node.id);
+            const longWinterTile = activeLongWinter.has(node.id);
+            const forecast =
+              !localBlizzard && !longWinterTile && forecastBlizzard.has(node.id);
             return (
-              <g key={node.id} className="territory">
+              <g
+                key={node.id}
+                className={
+                  longWinterTile
+                    ? "territory territory-long-winter"
+                    : localBlizzard
+                      ? "territory territory-blizzard"
+                      : "territory"
+                }
+              >
                 <path
                   d={g.path}
                   data-territory-id={node.id}
                   fill={landFill}
                   fillRule="nonzero"
                   stroke="none"
+                  opacity={longWinterTile ? 0.48 : localBlizzard ? 0.72 : 1}
                 />
                 <path d={g.path} fill="url(#parchment-grain)" pointerEvents="none" />
-                {localBlizzard && (
-                  <path
-                    d={g.path}
-                    fill="url(#blizzard-seal)"
-                    className="blizzard-active"
-                    pointerEvents="none"
-                  />
-                )}
                 {longWinterTile && (
-                  <path
-                    d={g.path}
-                    fill="rgba(200, 220, 235, 0.16)"
-                    className="long-winter-tile"
-                    pointerEvents="none"
-                  />
+                  <>
+                    <path
+                      d={g.path}
+                      fill="url(#long-winter-seal)"
+                      className="long-winter-tile"
+                      pointerEvents="none"
+                    />
+                    <path
+                      d={g.path}
+                      fill="rgba(148, 168, 190, 0.28)"
+                      className="long-winter-slate"
+                      pointerEvents="none"
+                    />
+                  </>
+                )}
+                {localBlizzard && (
+                  <>
+                    <path
+                      d={g.path}
+                      fill="rgba(170, 205, 235, 0.32)"
+                      className="blizzard-storm-wash"
+                      pointerEvents="none"
+                    />
+                    <path
+                      d={g.path}
+                      fill="url(#blizzard-seal)"
+                      className="blizzard-active"
+                      pointerEvents="none"
+                    />
+                  </>
                 )}
                 {forecast && (
                   <path
@@ -591,22 +670,60 @@ export function MapView(props: MapViewProps) {
         <g className="shared-river-borders" pointerEvents="none">
           {crossings.plan.contacts.map((c) => {
             const meta = crossings.meta.get(c.key);
-            const frozen = activeFreeze.has(c.key) || (meta?.edgeFrozen ?? false);
+            const isFrozenRiver = meta?.edgeFrozen ?? false;
+            const deepFrozen = activeFreeze.has(c.key);
             const forecastIce = forecastFreeze.has(c.key);
             const blocked = activeBlockade.has(c.key);
-            const stroke = blocked ? "#dc2626" : frozen ? "#7dd3fc" : "#2563eb";
+            if (isFrozenRiver && !deepFrozen && !forecastIce && !blocked) {
+              return (
+                <g
+                  key={`seam-${c.key}`}
+                  className="river-link frozen-river-dormant"
+                >
+                  <path
+                    d={c.path}
+                    fill="none"
+                    stroke="#94b8d0"
+                    strokeWidth={1.8}
+                    vectorEffect="non-scaling-stroke"
+                    strokeDasharray="2.5 5"
+                    strokeLinecap="round"
+                    opacity={0.32}
+                    className="frozen-river-idle"
+                  />
+                </g>
+              );
+            }
+            const stroke = blocked
+              ? "#dc2626"
+              : deepFrozen
+                ? "#b8e8ff"
+                : "#2563eb";
             return (
               <g key={`seam-${c.key}`} className={meta?.isSea ? "sea-lane" : "river-link"}>
+                {deepFrozen && (
+                  <path
+                    d={c.path}
+                    fill="none"
+                    stroke="#e8f7ff"
+                    strokeWidth={5}
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                    opacity={0.5}
+                    className="ice-bridge-glow"
+                  />
+                )}
                 <path
                   d={c.path}
                   fill="none"
                   stroke={stroke}
-                  strokeWidth={frozen ? 2.6 : 2.4}
+                  strokeWidth={deepFrozen ? 3 : 2.4}
                   vectorEffect="non-scaling-stroke"
-                  strokeDasharray={frozen ? undefined : "4 3"}
+                  strokeDasharray={deepFrozen ? undefined : "4 3"}
                   strokeLinecap="round"
+                  className={deepFrozen ? "ice-bridge-active" : undefined}
                 />
-                {forecastIce && (
+                {forecastIce && !deepFrozen && (
                   <circle
                     cx={c.mid.x}
                     cy={c.mid.y}
@@ -740,7 +857,30 @@ export function MapView(props: MapViewProps) {
           );
         })}
 
-        {/* Troop medallions + contained landmark / blizzard marks (never on borders). */}
+        {/* Weather seal badges on every sealed tile (even empty ones). */}
+        <g className="weather-seal-badges" pointerEvents="none">
+          {props.map.territories.map((node) => {
+            const localBlizzard = activeBlizzard.has(node.id);
+            const longWinterTile = activeLongWinter.has(node.id);
+            if (!localBlizzard && !longWinterTile) return null;
+            const g = geom.get(node.id);
+            if (!g) return null;
+            const sealAt = placeInsidePolygon(g.points, g.centroid, { x: -0.22, y: -0.2 }, 0.1);
+            return (
+              <g
+                key={`seal-${node.id}`}
+                transform={`translate(${sealAt.x} ${sealAt.y})`}
+                className={
+                  localBlizzard ? "blizzard-seal-badge" : "long-winter-seal-badge"
+                }
+              >
+                {localBlizzard ? <BlizzardSealGlyph /> : <LongWinterSealGlyph />}
+              </g>
+            );
+          })}
+        </g>
+
+        {/* Troop medallions + contained landmark marks (never on borders). */}
         {props.state.territories.map((tile) => {
           const g = geom.get(tile.territoryId);
           const node = props.map.territories.find((t) => t.id === tile.territoryId);
@@ -751,6 +891,7 @@ export function MapView(props: MapViewProps) {
           const faction = ownerFaction(props.state, tile.ownerId);
           const theme = faction ? FACTION_THEMES[faction] : null;
           const localBlizzard = activeBlizzard.has(tile.territoryId);
+          const longWinterTile = activeLongWinter.has(tile.territoryId);
           const selected = props.selectedId === tile.territoryId;
           const landmark =
             node && node.landmark !== "none"
@@ -763,10 +904,11 @@ export function MapView(props: MapViewProps) {
           const landmarkAt = landmark
             ? placeInsidePolygon(g.points, anchor, { x: 0.02, y: 0.28 }, 0.12)
             : null;
-          // Snowflake only for local blizzards — Long Winter uses the map banner instead.
-          const sealAt = localBlizzard
-            ? placeInsidePolygon(g.points, anchor, { x: -0.22, y: -0.2 }, 0.1)
-            : null;
+          const sealedStroke = localBlizzard
+            ? "#9ec4d8"
+            : longWinterTile
+              ? "#8aa0b8"
+              : null;
           return (
             <g key={`troop-${tile.territoryId}`} pointerEvents="none">
               <g transform={`translate(${anchor.x} ${anchor.y})`}>
@@ -809,13 +951,11 @@ export function MapView(props: MapViewProps) {
                       r={selected ? 0.23 : 0.2}
                       fill={theme?.medallion ?? "#6a655c"}
                       stroke={
-                        localBlizzard
-                          ? "#9ec4d8"
-                          : selected
-                            ? "#f3e2b0"
-                            : theme?.stroke ?? "#f4efe4"
+                        sealedStroke ??
+                        (selected ? "#f3e2b0" : theme?.stroke ?? "#f4efe4")
                       }
-                      strokeWidth={localBlizzard ? 0.05 : selected ? 0.055 : 0.035}
+                      strokeWidth={sealedStroke ? 0.05 : selected ? 0.055 : 0.035}
+                      opacity={longWinterTile ? 0.7 : 1}
                     />
                     <text
                       textAnchor="middle"
@@ -864,21 +1004,6 @@ export function MapView(props: MapViewProps) {
                   </text>
                 </g>
               )}
-              {sealAt && (
-                <g
-                  transform={`translate(${sealAt.x} ${sealAt.y})`}
-                  className="blizzard-seal-badge"
-                >
-                  <circle r={0.11} fill="#e8f4ff" stroke="#5a8fb8" strokeWidth={0.025} />
-                  <path
-                    d="M0 -0.06 V0.06 M-0.06 0 H0.06 M-0.04 -0.04 L0.04 0.04 M-0.04 0.04 L0.04 -0.04"
-                    fill="none"
-                    stroke="#3a6f96"
-                    strokeWidth={0.022}
-                    strokeLinecap="round"
-                  />
-                </g>
-              )}
               {landmark && landmarkAt && (
                 <LandmarkMark
                   x={landmarkAt.x}
@@ -899,14 +1024,18 @@ export function MapView(props: MapViewProps) {
             const metas = d.routeKeys.map((k) => crossings.meta.get(k));
             const isSea = metas.some((m) => m?.isSea);
             const allBlocked = d.routeKeys.every((k) => activeBlockade.has(k));
-            const allFrozen = d.routeKeys.every(
-              (k, i) => activeFreeze.has(k) || (metas[i]?.edgeFrozen ?? false),
-            );
+            const allDeepFrozen = d.routeKeys.every((k) => activeFreeze.has(k));
             const active = d.routeKeys.some((k) => {
               const r = crossings.routesByKey.get(k);
               return r !== undefined && (props.selectedId === r.fromId || props.selectedId === r.toId);
             });
-            const ring = allBlocked ? "#ef5350" : isSea ? "#2b8fb8" : allFrozen ? "#7fb7d6" : "#3b82c4";
+            const ring = allBlocked
+              ? "#ef5350"
+              : isSea
+                ? "#2b8fb8"
+                : allDeepFrozen
+                  ? "#9fd4f0"
+                  : "#3b82c4";
             return (
               <g
                 key={d.id}
@@ -951,6 +1080,53 @@ export function MapView(props: MapViewProps) {
         })}
       </g>
     </svg>
+  );
+}
+
+/** Local blizzard snowflake — sealed tile marker. */
+function BlizzardSealGlyph() {
+  return (
+    <g>
+      <circle r={0.12} fill="#e8f4ff" stroke="#5a8fb8" strokeWidth={0.028} />
+      <path
+        d="M0 -0.07 V0.07 M-0.07 0 H0.07 M-0.05 -0.05 L0.05 0.05 M-0.05 0.05 L0.05 -0.05"
+        fill="none"
+        stroke="#3a6f96"
+        strokeWidth={0.024}
+        strokeLinecap="round"
+      />
+    </g>
+  );
+}
+
+/** Long Winter lock + frost — outer-ring sealed marker. */
+function LongWinterSealGlyph() {
+  return (
+    <g>
+      <circle r={0.125} fill="#d5e0ec" stroke="#5a6f86" strokeWidth={0.03} />
+      <path
+        d="M-0.035 -0.02 V-0.045 A0.035 0.035 0 0 1 0.035 -0.045 V-0.02"
+        fill="none"
+        stroke="#3d5268"
+        strokeWidth={0.022}
+        strokeLinecap="round"
+      />
+      <rect
+        x={-0.045}
+        y={-0.02}
+        width={0.09}
+        height={0.07}
+        rx={0.012}
+        fill="#3d5268"
+      />
+      <path
+        d="M0.055 -0.07 L0.08 -0.04 M0.07 -0.08 L0.09 -0.055"
+        fill="none"
+        stroke="#7a93aa"
+        strokeWidth={0.016}
+        strokeLinecap="round"
+      />
+    </g>
   );
 }
 
