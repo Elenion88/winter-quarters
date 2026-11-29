@@ -1,0 +1,270 @@
+[
+  {
+    "mapId": "appalachian-ridge",
+    "playerCount": 2,
+    "slots": [
+      [
+        "ar-20",
+        "ar-30",
+        "ar-40",
+        "ar-50",
+        "ar-60"
+      ],
+      [
+        "ar-12",
+        "ar-22",
+        "ar-32",
+        "ar-42",
+        "ar-52"
+      ]
+    ],
+    "before": 0.01200000000000001,
+    "after": 0.01200000000000001,
+    "replaced": false
+  },
+  {
+    "mapId": "tidewater-peninsula",
+    "playerCount": 2,
+    "slots": [
+      [
+        "tp-00",
+        "tp-10",
+        "tp-20",
+        "tp-30",
+        "tp-40"
+      ],
+      [
+        "tp-03",
+        "tp-13",
+        "tp-23",
+        "tp-33",
+        "tp-43"
+      ]
+    ],
+    "before": 0.0040000000000000036,
+    "after": 0.0040000000000000036,
+    "replaced": false
+  },
+  {
+    "mapId": "hudson-narrows",
+    "playerCount": 2,
+    "slots": [
+      [
+        "hn-00",
+        "hn-10",
+        "hn-20",
+        "hn-30",
+        "hn-40"
+      ],
+      [
+        "hn-42",
+        "hn-52",
+        "hn-62",
+        "hn-71",
+        "hn-72"
+      ]
+    ],
+    "before": 0.07800000000000001,
+    "after": 0.07800000000000001,
+    "replaced": false
+  },
+  {
+    "mapId": "twin-rivers",
+    "playerCount": 4,
+    "slots": [
+      [
+        "tr-00",
+        "tr-01",
+        "tr-10"
+      ],
+      [
+        "tr-04",
+        "tr-13",
+        "tr-14"
+      ],
+      [
+        "tr-30",
+        "tr-31",
+        "tr-32"
+      ],
+      [
+        "tr-25",
+        "tr-34",
+        "tr-35"
+      ]
+    ],
+    "before": 0.057999999999999996,
+    "after": 0.057999999999999996,
+    "replaced": false
+  },
+  {
+    "mapId": "sound-archipelago",
+    "playerCount": 4,
+    "slots": [
+      [
+        "ei-1",
+        "ei-3",
+        "ei-6"
+      ],
+      [
+        "wi-1",
+        "wi-3",
+        "wi-6"
+      ],
+      [
+        "ni-3",
+        "ni-4",
+        "ss-6"
+      ],
+      [
+        "ei-2",
+        "ss-2",
+        "ss-3"
+      ]
+    ],
+    "before": 0.13,
+    "after": 0.11199999999999999,
+    "replaced": true
+  },
+  {
+    "mapId": "appalachian-ridge",
+    "playerCount": 4,
+    "slots": [
+      [
+        "ar-60",
+        "ar-70",
+        "ar-71"
+      ],
+      [
+        "ar-00",
+        "ar-10",
+        "ar-11"
+      ],
+      [
+        "ar-12",
+        "ar-22",
+        "ar-32"
+      ],
+      [
+        "ar-51",
+        "ar-52",
+        "ar-62"
+      ]
+    ],
+    "before": 0.08199999999999999,
+    "after": 0.08199999999999999,
+    "replaced": false
+  },
+  {
+    "mapId": "tidewater-peninsula",
+    "playerCount": 4,
+    "slots": [
+      [
+        "tp-10",
+        "tp-20"
+      ],
+      [
+        "tp-12",
+        "tp-13"
+      ],
+      [
+        "tp-40",
+        "tp-50"
+      ],
+      [
+        "tp-33",
+        "tp-43"
+      ]
+    ],
+    "before": 0.08200000000000002,
+    "after": 0.066,
+    "replaced": true
+  },
+  {
+    "mapId": "star-fort-crossroads",
+    "playerCount": 4,
+    "slots": [
+      [
+        "sf-00",
+        "sf-01",
+        "sf-10"
+      ],
+      [
+        "sf-04",
+        "sf-13",
+        "sf-14"
+      ],
+      [
+        "sf-21",
+        "sf-31",
+        "sf-40"
+      ],
+      [
+        "sf-34",
+        "sf-43",
+        "sf-44"
+      ]
+    ],
+    "before": 0.09799999999999998,
+    "after": 0.09799999999999998,
+    "replaced": false
+  },
+  {
+    "mapId": "hudson-narrows",
+    "playerCount": 4,
+    "slots": [
+      [
+        "hn-00",
+        "hn-10",
+        "hn-20"
+      ],
+      [
+        "hn-02",
+        "hn-12",
+        "hn-22"
+      ],
+      [
+        "hn-50",
+        "hn-60",
+        "hn-70"
+      ],
+      [
+        "hn-52",
+        "hn-62",
+        "hn-72"
+      ]
+    ],
+    "before": 0.07100000000000001,
+    "after": 0.07100000000000001,
+    "replaced": false
+  },
+  {
+    "mapId": "chesapeake-bay",
+    "playerCount": 4,
+    "slots": [
+      [
+        "cb-00",
+        "cb-01",
+        "cb-02"
+      ],
+      [
+        "cb-04",
+        "cb-14",
+        "cb-15"
+      ],
+      [
+        "cb-20",
+        "cb-30",
+        "cb-31"
+      ],
+      [
+        "cb-23",
+        "cb-34",
+        "cb-35"
+      ]
+    ],
+    "before": 0.038000000000000006,
+    "after": 0.038000000000000006,
+    "replaced": false
+  }
+]

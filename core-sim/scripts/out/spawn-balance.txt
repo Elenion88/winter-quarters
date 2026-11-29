@@ -1,0 +1,24 @@
+Winter Quarters spawn balance — 1000 AI-vs-AI matches per map
+Conquest victory, Long Winter off, round-cap leader wins unique timeouts.
+Imbalanced when any spawn misses an equal share by more than 3.0%.
+
+Map                     P  Avg rnd  Draws  Slot 0  Slot 1  Slot 2  Slot 3  Max |Δ|  Status
+------------------------------------------------------------------------------------------
+twin-rivers             2     30.6    1.0%   51.8%   47.2%       —       —     2.8%  ok
+sound-archipelago       2     37.7    0.5%   51.1%   48.4%       —       —     1.6%  ok
+appalachian-ridge       2     35.4    0.0%   47.2%   52.8%       —       —     2.8%  ok
+tidewater-peninsula     2     31.4    0.1%   51.0%   48.9%       —       —     1.1%  ok
+star-fort-crossroads    2     36.7    0.0%   51.4%   48.6%       —       —     1.4%  ok
+hudson-narrows          2     38.4    0.2%   47.9%   51.9%       —       —     2.1%  ok
+chesapeake-bay          2     33.6    0.7%   47.1%   52.2%       —       —     2.9%  ok
+frozen-frontier         2     42.2    0.9%   48.2%   50.9%       —       —     1.8%  ok
+twin-rivers             4     56.0    1.5%   25.1%   22.9%   25.4%   25.1%     2.1%  ok
+sound-archipelago       4     59.2    2.8%   27.5%   22.3%   25.0%   22.4%     2.7%  ok
+appalachian-ridge       4     57.7    2.9%   26.1%   23.6%   23.6%   23.8%     1.4%  ok
+tidewater-peninsula     4     58.0    1.4%   23.4%   26.7%   24.0%   24.5%     1.7%  ok
+star-fort-crossroads    4     56.0    0.4%   22.1%   27.6%   23.0%   26.9%     2.9%  ok
+hudson-narrows          4     58.4    2.4%   23.8%   27.7%   23.3%   22.8%     2.7%  ok
+chesapeake-bay          4     56.6    2.9%   24.6%   24.0%   23.8%   24.7%     1.2%  ok
+frozen-frontier         4     59.3    1.5%   23.4%   24.4%   27.0%   23.7%     2.0%  ok
+
+All spawn layouts are within 3 percentage points of an equal share.

@@ -2612,10 +2612,10 @@
     },
     {
       "id": "tr-14",
-      "name": "East Arsenal",
+      "name": "East Bend",
       "regionId": "east-valley",
       "terrain": "plains",
-      "landmark": "command_arsenal",
+      "landmark": "none",
       "polygon": [
         {
           "x": 5.187248871937514,
@@ -3282,10 +3282,10 @@
     },
     {
       "id": "tr-24",
-      "name": "Twin Rivers 3-5",
+      "name": "East Arsenal",
       "regionId": "east-valley",
       "terrain": "plains",
-      "landmark": "none",
+      "landmark": "command_arsenal",
       "polygon": [
         {
           "x": 5.329621406320748,
@@ -6159,11 +6159,11 @@
       "slots": [
         [
           "tr-00",
-          "tr-01",
           "tr-10",
           "tr-20",
           "tr-30",
-          "tr-31"
+          "tr-31",
+          "tr-32"
         ],
         [
           "tr-04",
@@ -6209,17 +6209,17 @@
         [
           "tr-04",
           "tr-05",
-          "tr-14"
+          "tr-13"
         ],
         [
-          "tr-30",
+          "tr-22",
           "tr-31",
           "tr-32"
         ],
         [
-          "tr-34",
-          "tr-35",
-          "tr-25"
+          "tr-24",
+          "tr-25",
+          "tr-34"
         ]
       ]
     }

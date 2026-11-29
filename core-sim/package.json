@@ -18,7 +18,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "tournament": "tsx scripts/tournament.ts",
-    "tournament:balance": "tsx scripts/balance-tournament.ts"
+    "tournament:balance": "tsx scripts/balance-tournament.ts",
+    "spawn-balance": "tsx scripts/spawn-balance.ts",
+    "spawn-balance:search": "tsx scripts/search-spawns.ts --apply"
   },
   "devDependencies": {
     "tsx": "^4.21.0",

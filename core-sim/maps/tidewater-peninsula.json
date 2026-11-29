@@ -1923,10 +1923,10 @@
     },
     {
       "id": "tp-21",
-      "name": "West Arsenal",
+      "name": "West Harbor",
       "regionId": "west-shore",
       "terrain": "plains",
-      "landmark": "command_arsenal",
+      "landmark": "harbor_port",
       "polygon": [
         {
           "x": 0.9178112633402161,
@@ -1960,10 +1960,10 @@
     },
     {
       "id": "tp-22",
-      "name": "East Star Fort",
+      "name": "East Harbor",
       "regionId": "east-shore",
       "terrain": "plains",
-      "landmark": "star_fort",
+      "landmark": "harbor_port",
       "polygon": [
         {
           "x": 2.6907546481568088,
@@ -2251,10 +2251,10 @@
     },
     {
       "id": "tp-31",
-      "name": "West Harbor",
+      "name": "West Star Fort",
       "regionId": "west-shore",
       "terrain": "plains",
-      "landmark": "harbor_port",
+      "landmark": "star_fort",
       "polygon": [
         {
           "x": 0.9357340401380273,
@@ -2288,10 +2288,10 @@
     },
     {
       "id": "tp-32",
-      "name": "East Harbor",
+      "name": "East Arsenal",
       "regionId": "east-shore",
       "terrain": "plains",
-      "landmark": "harbor_port",
+      "landmark": "command_arsenal",
       "polygon": [
         {
           "x": 2.4659631920840255,
@@ -3880,19 +3880,19 @@
       "playerCount": 4,
       "slots": [
         [
-          "tp-00",
-          "tp-10"
+          "tp-10",
+          "tp-20"
         ],
         [
-          "tp-03",
+          "tp-12",
           "tp-13"
         ],
         [
-          "tp-50",
-          "tp-40"
+          "tp-40",
+          "tp-50"
         ],
         [
-          "tp-53",
+          "tp-33",
           "tp-43"
         ]
       ]

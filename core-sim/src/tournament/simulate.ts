@@ -195,6 +195,47 @@ function leaderOnTimeout(map: MapGraph, state: MatchState): PlayerId | null {
   return tied.length === 1 ? top.playerId : null;
 }
 
+export interface LayoutSampleInput {
+  readonly map: MapGraph;
+  readonly layout: SpawnLayout;
+  readonly matches: number;
+  readonly seed: number;
+  readonly maxRounds?: number;
+  readonly victoryMode?: VictoryMode;
+  readonly mutators?: Mutators;
+  readonly awardLeaderOnTimeout?: boolean;
+}
+
+/** Same match schedule as the tournament, scoped to one spawn layout. */
+export function sampleLayout(input: LayoutSampleInput): MapTournamentStats {
+  const baseSeed = input.seed >>> 0;
+  const rng = createMulberry32(baseSeed);
+  const maxRounds = input.maxRounds ?? DEFAULT_TOURNAMENT_MAX_ROUNDS;
+  const mutators = input.mutators ?? TOURNAMENT_MUTATORS;
+  const victoryMode = input.victoryMode ?? "conquest_threshold";
+  const results: MatchResult[] = [];
+
+  for (let matchIndex = 0; matchIndex < input.matches; matchIndex += 1) {
+    const hazardSeed = nextInt(rng, 0xffffffff);
+    const personalities = assignPersonalities(input.layout.playerCount, matchIndex, rng);
+    const rotated = rotatePersonalities(personalities, matchIndex);
+    results.push(
+      simulateAiMatch({
+        map: input.map,
+        layout: input.layout,
+        personalities: rotated,
+        hazardSeed: mixSeeds(hazardSeed, matchIndex, baseSeed),
+        maxRounds,
+        victoryMode,
+        mutators,
+        awardLeaderOnTimeout: input.awardLeaderOnTimeout,
+      }),
+    );
+  }
+
+  return summarizeMap(input.map.id, input.layout.playerCount, results);
+}
+
 export function runTournament(input: RunTournamentInput = {}): TournamentReport {
   const maps = input.maps ?? loadAllCuratedMaps();
   const matchesPerMap = input.matchesPerMap ?? DEFAULT_MATCHES_PER_MAP;

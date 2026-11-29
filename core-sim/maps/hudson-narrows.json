@@ -1591,10 +1591,10 @@
     },
     {
       "id": "hn-41",
-      "name": "Channel Arsenal",
+      "name": "Channel Reach",
       "regionId": "north-reach",
       "terrain": "plains",
-      "landmark": "command_arsenal",
+      "landmark": "none",
       "polygon": [
         {
           "x": 1.2968087009845237,
@@ -1661,10 +1661,10 @@
     },
     {
       "id": "hn-50",
-      "name": "West 6",
+      "name": "West Arsenal",
       "regionId": "west-bank",
       "terrain": "woods",
-      "landmark": "none",
+      "landmark": "command_arsenal",
       "polygon": [
         {
           "x": -0.4507558831750985,
@@ -3262,10 +3262,10 @@
           "hn-40"
         ],
         [
-          "hn-72",
-          "hn-62",
           "hn-52",
-          "hn-42",
+          "hn-61",
+          "hn-62",
+          "hn-70",
           "hn-71"
         ]
       ]
@@ -3274,24 +3274,24 @@
       "playerCount": 4,
       "slots": [
         [
-          "hn-70",
-          "hn-71",
-          "hn-72"
-        ],
-        [
           "hn-00",
-          "hn-01",
-          "hn-02"
+          "hn-10",
+          "hn-20"
         ],
         [
-          "hn-22",
-          "hn-32",
-          "hn-42"
+          "hn-02",
+          "hn-12",
+          "hn-22"
         ],
         [
-          "hn-30",
-          "hn-40",
-          "hn-50"
+          "hn-50",
+          "hn-60",
+          "hn-70"
+        ],
+        [
+          "hn-52",
+          "hn-62",
+          "hn-72"
         ]
       ]
     }

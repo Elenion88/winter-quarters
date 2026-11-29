@@ -1,0 +1,446 @@
+[
+  {
+    "mapId": "twin-rivers",
+    "playerCount": 2,
+    "keptCurrent": true,
+    "beforeDelta": 0.02692307692307694,
+    "afterDelta": 0.02692307692307694,
+    "beforeRounds": 32.13076923076923,
+    "afterRounds": 32.13076923076923,
+    "slots": [
+      [
+        "tr-00",
+        "tr-01",
+        "tr-10",
+        "tr-20",
+        "tr-30",
+        "tr-31"
+      ],
+      [
+        "tr-04",
+        "tr-05",
+        "tr-15",
+        "tr-25",
+        "tr-34",
+        "tr-35"
+      ]
+    ]
+  },
+  {
+    "mapId": "twin-rivers",
+    "playerCount": 4,
+    "keptCurrent": false,
+    "beforeDelta": 0.1576923076923077,
+    "afterDelta": 0.12307692307692308,
+    "beforeRounds": 56.68076923076923,
+    "afterRounds": 57.184615384615384,
+    "slots": [
+      [
+        "tr-00",
+        "tr-01",
+        "tr-10"
+      ],
+      [
+        "tr-04",
+        "tr-13",
+        "tr-14"
+      ],
+      [
+        "tr-30",
+        "tr-31",
+        "tr-32"
+      ],
+      [
+        "tr-25",
+        "tr-34",
+        "tr-35"
+      ]
+    ]
+  },
+  {
+    "mapId": "sound-archipelago",
+    "playerCount": 2,
+    "keptCurrent": false,
+    "beforeDelta": 0.08076923076923076,
+    "afterDelta": 0.011538461538461553,
+    "beforeRounds": 39.926923076923075,
+    "afterRounds": 38.65,
+    "slots": [
+      [
+        "wi-1",
+        "wi-2",
+        "wi-3",
+        "wi-4",
+        "wi-6"
+      ],
+      [
+        "ei-2",
+        "ei-3",
+        "ei-4",
+        "ei-6",
+        "ni-5"
+      ]
+    ]
+  },
+  {
+    "mapId": "sound-archipelago",
+    "playerCount": 4,
+    "keptCurrent": false,
+    "beforeDelta": 0.16923076923076924,
+    "afterDelta": 0.12307692307692308,
+    "beforeRounds": 59.261538461538464,
+    "afterRounds": 59.16153846153846,
+    "slots": [
+      [
+        "ei-1",
+        "ei-3",
+        "ei-6"
+      ],
+      [
+        "wi-1",
+        "wi-3",
+        "wi-6"
+      ],
+      [
+        "ni-1",
+        "ni-3",
+        "ss-6"
+      ],
+      [
+        "ei-2",
+        "ss-1",
+        "ss-2"
+      ]
+    ]
+  },
+  {
+    "mapId": "appalachian-ridge",
+    "playerCount": 2,
+    "keptCurrent": false,
+    "beforeDelta": 0.15384615384615385,
+    "afterDelta": 0.019230769230769273,
+    "beforeRounds": 37.284615384615385,
+    "afterRounds": 36.37307692307692,
+    "slots": [
+      [
+        "ar-10",
+        "ar-20",
+        "ar-30",
+        "ar-40",
+        "ar-50"
+      ],
+      [
+        "ar-12",
+        "ar-22",
+        "ar-32",
+        "ar-42",
+        "ar-52"
+      ]
+    ]
+  },
+  {
+    "mapId": "appalachian-ridge",
+    "playerCount": 4,
+    "keptCurrent": true,
+    "beforeDelta": 0.12307692307692308,
+    "afterDelta": 0.12307692307692308,
+    "beforeRounds": 58.011538461538464,
+    "afterRounds": 58.011538461538464,
+    "slots": [
+      [
+        "ar-60",
+        "ar-70",
+        "ar-71"
+      ],
+      [
+        "ar-00",
+        "ar-10",
+        "ar-11"
+      ],
+      [
+        "ar-12",
+        "ar-22",
+        "ar-32"
+      ],
+      [
+        "ar-51",
+        "ar-52",
+        "ar-62"
+      ]
+    ]
+  },
+  {
+    "mapId": "tidewater-peninsula",
+    "playerCount": 2,
+    "keptCurrent": true,
+    "beforeDelta": 0.023076923076923106,
+    "afterDelta": 0.023076923076923106,
+    "beforeRounds": 30.973076923076924,
+    "afterRounds": 30.973076923076924,
+    "slots": [
+      [
+        "tp-00",
+        "tp-10",
+        "tp-20",
+        "tp-30",
+        "tp-40"
+      ],
+      [
+        "tp-03",
+        "tp-13",
+        "tp-23",
+        "tp-33",
+        "tp-43"
+      ]
+    ]
+  },
+  {
+    "mapId": "tidewater-peninsula",
+    "playerCount": 4,
+    "keptCurrent": true,
+    "beforeDelta": 0.09615384615384615,
+    "afterDelta": 0.09615384615384615,
+    "beforeRounds": 58.29615384615385,
+    "afterRounds": 58.29615384615385,
+    "slots": [
+      [
+        "tp-00",
+        "tp-10"
+      ],
+      [
+        "tp-03",
+        "tp-13"
+      ],
+      [
+        "tp-40",
+        "tp-50"
+      ],
+      [
+        "tp-43",
+        "tp-53"
+      ]
+    ]
+  },
+  {
+    "mapId": "star-fort-crossroads",
+    "playerCount": 2,
+    "keptCurrent": true,
+    "beforeDelta": 0.02692307692307694,
+    "afterDelta": 0.02692307692307694,
+    "beforeRounds": 36.65769230769231,
+    "afterRounds": 36.65769230769231,
+    "slots": [
+      [
+        "sf-00",
+        "sf-01",
+        "sf-10",
+        "sf-11",
+        "sf-20"
+      ],
+      [
+        "sf-03",
+        "sf-04",
+        "sf-13",
+        "sf-14",
+        "sf-24"
+      ]
+    ]
+  },
+  {
+    "mapId": "star-fort-crossroads",
+    "playerCount": 4,
+    "keptCurrent": false,
+    "beforeDelta": 0.1423076923076923,
+    "afterDelta": 0.05384615384615385,
+    "beforeRounds": 55.97692307692308,
+    "afterRounds": 55.603846153846156,
+    "slots": [
+      [
+        "sf-00",
+        "sf-01",
+        "sf-10"
+      ],
+      [
+        "sf-04",
+        "sf-13",
+        "sf-14"
+      ],
+      [
+        "sf-21",
+        "sf-31",
+        "sf-40"
+      ],
+      [
+        "sf-34",
+        "sf-43",
+        "sf-44"
+      ]
+    ]
+  },
+  {
+    "mapId": "hudson-narrows",
+    "playerCount": 2,
+    "keptCurrent": true,
+    "beforeDelta": 0.0730769230769231,
+    "afterDelta": 0.0730769230769231,
+    "beforeRounds": 42.011538461538464,
+    "afterRounds": 42.011538461538464,
+    "slots": [
+      [
+        "hn-00",
+        "hn-10",
+        "hn-20",
+        "hn-30",
+        "hn-40"
+      ],
+      [
+        "hn-42",
+        "hn-52",
+        "hn-62",
+        "hn-71",
+        "hn-72"
+      ]
+    ]
+  },
+  {
+    "mapId": "hudson-narrows",
+    "playerCount": 4,
+    "keptCurrent": false,
+    "beforeDelta": 0.2615384615384615,
+    "afterDelta": 0.16538461538461538,
+    "beforeRounds": 58.26538461538462,
+    "afterRounds": 58.19615384615385,
+    "slots": [
+      [
+        "hn-70",
+        "hn-71",
+        "hn-72"
+      ],
+      [
+        "hn-00",
+        "hn-01",
+        "hn-02"
+      ],
+      [
+        "hn-32",
+        "hn-42",
+        "hn-52"
+      ],
+      [
+        "hn-30",
+        "hn-40",
+        "hn-50"
+      ]
+    ]
+  },
+  {
+    "mapId": "chesapeake-bay",
+    "playerCount": 2,
+    "keptCurrent": true,
+    "beforeDelta": 0.019230769230769218,
+    "afterDelta": 0.019230769230769218,
+    "beforeRounds": 32.80384615384615,
+    "afterRounds": 32.80384615384615,
+    "slots": [
+      [
+        "cb-00",
+        "cb-01",
+        "cb-10",
+        "cb-11",
+        "cb-20"
+      ],
+      [
+        "cb-04",
+        "cb-05",
+        "cb-14",
+        "cb-15",
+        "cb-25"
+      ]
+    ]
+  },
+  {
+    "mapId": "chesapeake-bay",
+    "playerCount": 4,
+    "keptCurrent": false,
+    "beforeDelta": 0.11153846153846153,
+    "afterDelta": 0.05384615384615385,
+    "beforeRounds": 56.12692307692308,
+    "afterRounds": 57.176923076923075,
+    "slots": [
+      [
+        "cb-00",
+        "cb-01",
+        "cb-02"
+      ],
+      [
+        "cb-04",
+        "cb-14",
+        "cb-15"
+      ],
+      [
+        "cb-20",
+        "cb-30",
+        "cb-31"
+      ],
+      [
+        "cb-23",
+        "cb-34",
+        "cb-35"
+      ]
+    ]
+  },
+  {
+    "mapId": "frozen-frontier",
+    "playerCount": 2,
+    "keptCurrent": false,
+    "beforeDelta": 0.18461538461538463,
+    "afterDelta": 0.04999999999999999,
+    "beforeRounds": 39.207692307692305,
+    "afterRounds": 42.434615384615384,
+    "slots": [
+      [
+        "ff-00",
+        "ff-10",
+        "ff-20",
+        "ff-30",
+        "ff-31",
+        "ff-32"
+      ],
+      [
+        "ff-06",
+        "ff-07",
+        "ff-17",
+        "ff-27",
+        "ff-36",
+        "ff-37"
+      ]
+    ]
+  },
+  {
+    "mapId": "frozen-frontier",
+    "playerCount": 4,
+    "keptCurrent": true,
+    "beforeDelta": 0.06538461538461537,
+    "afterDelta": 0.06538461538461537,
+    "beforeRounds": 59.45384615384615,
+    "afterRounds": 59.45384615384615,
+    "slots": [
+      [
+        "ff-00",
+        "ff-10"
+      ],
+      [
+        "ff-07",
+        "ff-17"
+      ],
+      [
+        "ff-30",
+        "ff-31"
+      ],
+      [
+        "ff-36",
+        "ff-37"
+      ]
+    ]
+  }
+]
