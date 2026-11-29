@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { DispatchEvent } from "@winter-quarters/core-sim";
+import type { DispatchEvent, MapGraph, TerritoryId } from "@winter-quarters/core-sim";
 import { buildTimeline, frameAt, type ReplayFrame } from "../game/dispatchReplay";
 import { playDispatchEvent } from "../game/feedback";
 
 interface DispatchReplayOverlayProps {
   readonly events: readonly DispatchEvent[];
+  readonly map: MapGraph;
+  readonly ownedTerritoryIds: readonly TerritoryId[];
   readonly onComplete: () => void;
   /**
    * Fires when the replay starts and every time a new beat begins. The map uses this to
@@ -22,6 +24,8 @@ export function DispatchReplayOverlay(props: DispatchReplayOverlayProps) {
   onCompleteRef.current = props.onComplete;
   const onBeatRef = useRef(props.onBeat);
   onBeatRef.current = props.onBeat;
+  const cueRef = useRef({ map: props.map, ownedTerritoryIds: props.ownedTerritoryIds });
+  cueRef.current = { map: props.map, ownedTerritoryIds: props.ownedTerritoryIds };
 
   useEffect(() => {
     finishedRef.current = false;
@@ -40,7 +44,7 @@ export function DispatchReplayOverlay(props: DispatchReplayOverlayProps) {
       if (f.eventIndex !== lastIndex) {
         lastIndex = f.eventIndex;
         onBeatRef.current(f);
-        if (f.event) playDispatchEvent(f.event.type);
+        if (f.event) playDispatchEvent(f.event, cueRef.current);
       }
       if (next >= timeline.totalMs) {
         finish();

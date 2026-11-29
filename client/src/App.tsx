@@ -36,10 +36,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { REPLAY_CAMERA_LEAD_IN_MS, type ReplayFrame } from "./game/dispatchReplay";
 import {
   isMuted,
-  playPaperRustle,
   playPingDrop,
+  playPlanningTap,
   playSealStamp,
-  playSnareRoll,
+  playWoodClick,
   toggleMute,
 } from "./game/feedback";
 import {
@@ -391,7 +391,7 @@ export default function App() {
       }
       const next = placeReinforcement(active.draft, id, 1);
       if (next === active.draft) return;
-      playPaperRustle();
+      playPlanningTap();
       // Clear march selection so reinforce taps never look like March picks.
       setSession(
         setDraft(active, {
@@ -425,13 +425,13 @@ export default function App() {
         setSession({ ...active, error: route.reason });
         return;
       }
-      playPaperRustle();
+      playPlanningTap();
       setSession(setDraft(active, beginMarch(active.draft, from, id, route.cap)));
       return;
     }
 
     if (tile.ownerId === humanId) {
-      playPaperRustle();
+      playPlanningTap();
       setSession(
         setDraft(active, {
           ...active.draft,
@@ -449,7 +449,7 @@ export default function App() {
     const tile = active.state.territories.find((t) => t.territoryId === id);
     if (!tile || tile.ownerId !== humanId) return;
     if (used >= cap) return;
-    playPaperRustle();
+    playPlanningTap();
     setSession(setDraft(active, addEntrench(active.draft, id)));
   }
 
@@ -570,7 +570,11 @@ export default function App() {
                   aria-pressed={muted}
                   aria-label={muted ? "Unmute soundscape" : "Mute soundscape"}
                   title={muted ? "Sound off" : "Sound on"}
-                  onClick={() => setMutedState(toggleMute())}
+                  onClick={() => {
+                    const next = toggleMute();
+                    setMutedState(next);
+                    if (!next) playWoodClick();
+                  }}
                 >
                   {muted ? "Muted" : "Sound"}
                 </button>
@@ -615,6 +619,10 @@ export default function App() {
               {session.screen === "replay" && replayArmed && (
                 <DispatchReplayOverlay
                   events={session.lastEvents}
+                  map={session.map}
+                  ownedTerritoryIds={session.state.territories
+                    .filter((territory) => territory.ownerId === humanId)
+                    .map((territory) => territory.territoryId)}
                   onComplete={onReplayComplete}
                   onBeat={onReplayBeat}
                 />
@@ -666,7 +674,7 @@ export default function App() {
                     // Tap active again → OFF; otherwise arm that ping kind.
                     setPingKind(kind);
                     if (kind) setReinforceMode(false);
-                    playPaperRustle();
+                    playPlanningTap();
                   }}
                 />
 
@@ -710,7 +718,7 @@ export default function App() {
                         });
                         return;
                       }
-                      playSnareRoll();
+                      playPlanningTap();
                       setSession(setDraft(session, commitMarch(session.draft)));
                     }}
                     onCancel={() =>
@@ -728,9 +736,13 @@ export default function App() {
                     session.draft.mapPings.length > 0
                   }
                   onLock={() => {
-                    playSealStamp();
-                    setSession(lockInOrders(session));
-                    clearModes();
+                    const next = lockInOrders(session);
+                    const rejected = next.screen === "planning" && next.error != null;
+                    if (!rejected) {
+                      playSealStamp();
+                      clearModes();
+                    }
+                    setSession(next);
                   }}
                   onUndo={() => setSession(setDraft(session, removeLastOrder(session.draft)))}
                 />
