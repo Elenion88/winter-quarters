@@ -938,6 +938,99 @@ h2,
   font-family: "Source Sans 3", sans-serif;
 }
 
+.seat-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 6px;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+
+.seat-checks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-soft);
+}
+
+.seat-checks li.locked {
+  color: #2f6b45;
+  font-weight: 700;
+}
+
+.turn-clock {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.turn-clock.async {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+
+.turn-clock.grace {
+  color: var(--seal-wax);
+}
+
+.hud-code {
+  letter-spacing: 0.18em;
+  font-weight: 700;
+}
+
+.room-code {
+  margin: 8px 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 3rem;
+  letter-spacing: 0.32em;
+  line-height: 1;
+}
+
+.queue-count {
+  margin: 0;
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fog-toggle,
+.join-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  color: var(--ink);
+}
+
+.join-code {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.join-code input {
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(26, 47, 74, 0.28);
+  background: rgba(255, 255, 255, 0.55);
+  padding: 8px 12px;
+  font-size: 1.2rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.fog-badge {
+  pointer-events: none;
+}
+
+.fog-band {
+  letter-spacing: 0.04em;
+}
+
 @media (max-width: 420px) {
   .device-shell {
     padding: 0;

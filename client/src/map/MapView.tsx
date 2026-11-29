@@ -38,6 +38,8 @@ interface MapViewProps {
   readonly draftArrows: readonly DraftArrow[];
   readonly mapPings: readonly MapPing[];
   readonly reinforcements?: readonly ReinforcementPlacement[];
+  /** Wilderness Fog bands. Tiles listed here show Low/Med/High instead of a count. */
+  readonly fogBands?: Readonly<Record<string, "low" | "med" | "high">>;
   /** The Dispatch Replay beat to act out on the map (null outside the replay). */
   readonly replayFx: ReplayFx | null;
   readonly interactive: boolean;
@@ -54,6 +56,12 @@ interface MapViewProps {
 
 /** How far (map units) the wave texture extends past the map bounds on every side. */
 const OCEAN_BLEED = 80;
+
+function fogWord(band: "low" | "med" | "high"): string {
+  if (band === "low") return "Low";
+  if (band === "med") return "Med";
+  return "High";
+}
 
 function ownerFaction(state: MatchState, ownerId: PlayerId | null): Faction | null {
   if (!ownerId) return null;
@@ -737,8 +745,9 @@ export function MapView(props: MapViewProps) {
           const g = geom.get(tile.territoryId);
           const node = props.map.territories.find((t) => t.id === tile.territoryId);
           const pending = reinforceById.get(tile.territoryId) ?? 0;
+          const fog = props.fogBands?.[tile.territoryId] ?? null;
           const displayCount = tile.troopCount + pending;
-          if (!g || displayCount <= 0) return null;
+          if (!g || (!fog && displayCount <= 0)) return null;
           const faction = ownerFaction(props.state, tile.ownerId);
           const theme = faction ? FACTION_THEMES[faction] : null;
           const localBlizzard = activeBlizzard.has(tile.territoryId);
@@ -770,28 +779,56 @@ export function MapView(props: MapViewProps) {
                     className="territory-selected-halo"
                   />
                 )}
-                <circle
-                  r={selected ? 0.23 : 0.2}
-                  fill={theme?.medallion ?? "#6a655c"}
-                  stroke={
-                    localBlizzard
-                      ? "#9ec4d8"
-                      : selected
-                        ? "#f3e2b0"
-                        : theme?.stroke ?? "#f4efe4"
-                  }
-                  strokeWidth={localBlizzard ? 0.05 : selected ? 0.055 : 0.035}
-                />
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize={0.18}
-                  fontWeight={700}
-                  fill="#fff"
-                  className="troop-count"
-                >
-                  {displayCount}
-                </text>
+                {fog ? (
+                  <g className="fog-badge" data-fog={fog}>
+                    <title>{`Wilderness Fog ${fogWord(fog)}`}</title>
+                    <rect
+                      x={-0.36}
+                      y={-0.15}
+                      width={0.72}
+                      height={0.3}
+                      rx={0.15}
+                      fill={theme?.medallion ?? "#4a5560"}
+                      stroke={fog === "high" ? "#f3e2b0" : fog === "med" ? "#d7c4a3" : "#9aa7b2"}
+                      strokeWidth={selected ? 0.05 : 0.035}
+                    />
+                    <text
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={0.13}
+                      fontWeight={700}
+                      fill="#fff"
+                      className="troop-count fog-band"
+                    >
+                      {fogWord(fog)}
+                    </text>
+                  </g>
+                ) : (
+                  <>
+                    <circle
+                      r={selected ? 0.23 : 0.2}
+                      fill={theme?.medallion ?? "#6a655c"}
+                      stroke={
+                        localBlizzard
+                          ? "#9ec4d8"
+                          : selected
+                            ? "#f3e2b0"
+                            : theme?.stroke ?? "#f4efe4"
+                      }
+                      strokeWidth={localBlizzard ? 0.05 : selected ? 0.055 : 0.035}
+                    />
+                    <text
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={0.18}
+                      fontWeight={700}
+                      fill="#fff"
+                      className="troop-count"
+                    >
+                      {displayCount}
+                    </text>
+                  </>
+                )}
                 {tile.isEntrenched && (
                   <path
                     d="M -0.12,-0.28 L 0,-0.38 L 0.12,-0.28 L 0.12,-0.18 L -0.12,-0.18 Z"

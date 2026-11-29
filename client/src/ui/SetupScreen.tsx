@@ -1,6 +1,7 @@
 import { CURATED_MAP_IDS, loadCuratedMap, type CuratedMapId } from "@winter-quarters/core-sim";
 import { useMemo, useState } from "react";
 import type { GameMode, SetupOptions } from "../game/matchSession";
+import { normalizeRoomCode } from "./OnlineLobby";
 
 const MAP_BLURBS: Record<CuratedMapId, string> = {
   "twin-rivers": "Two valleys split by a freezing river.",
@@ -15,13 +16,25 @@ const MAP_BLURBS: Record<CuratedMapId, string> = {
 
 interface SetupScreenProps {
   readonly onStart: (options: SetupOptions) => void;
+  readonly onQuickPlay: (mapId: CuratedMapId) => void;
+  readonly onCreateRoom: (options: {
+    mapId: CuratedMapId;
+    playerCount: 2 | 3 | 4;
+    wildernessFog: boolean;
+  }) => void;
+  readonly onJoinRoom: (code: string) => void;
+  readonly notice?: string | null;
 }
 
+type DeskMode = GameMode | "quick_play" | "async";
+
 export function SetupScreen(props: SetupScreenProps) {
-  const [mode, setMode] = useState<GameMode>("solo");
+  const [mode, setMode] = useState<DeskMode>("solo");
   const [mapId, setMapId] = useState<CuratedMapId>("twin-rivers");
   const [playerCount, setPlayerCount] = useState<2 | 3 | 4>(2);
   const [humanCount, setHumanCount] = useState(1);
+  const [wildernessFog, setWildernessFog] = useState(false);
+  const [joinCode, setJoinCode] = useState("");
 
   const tableSizes = useMemo(() => {
     const map = loadCuratedMap(mapId);
@@ -50,7 +63,18 @@ export function SetupScreen(props: SetupScreenProps) {
     }
   }
 
+  const quickPlayReady = tableSizes.includes(4);
+
   function start() {
+    if (mode === "quick_play") {
+      if (quickPlayReady) props.onQuickPlay(mapId);
+      return;
+    }
+    if (mode === "async") {
+      const seats = (tableSizes.includes(effectivePlayers) ? effectivePlayers : maxTable) as 2 | 3 | 4;
+      props.onCreateRoom({ mapId, playerCount: seats, wildernessFog });
+      return;
+    }
     const seats = (
       tableSizes.includes(tableForHumans) ? tableForHumans : maxTable
     ) as 2 | 3 | 4;
@@ -68,8 +92,9 @@ export function SetupScreen(props: SetupScreenProps) {
         <p className="brand-mark">Winter Quarters</p>
         <h1>Campaign Desk</h1>
         <p className="setup-lead">
-          Solo skirmish against AI commanders, or pass-and-play around one phone.
+          Solo, pass-and-play, a 35-second live table, or an async room with a 4-character code.
         </p>
+        {props.notice && <p className="error-banner">{props.notice}</p>}
       </header>
 
       <section className="setup-block">
@@ -94,6 +119,20 @@ export function SetupScreen(props: SetupScreenProps) {
             }}
           >
             Pass &amp; Play
+          </button>
+          <button
+            type="button"
+            className={mode === "quick_play" ? "choice active" : "choice"}
+            onClick={() => setMode("quick_play")}
+          >
+            Quick Play
+          </button>
+          <button
+            type="button"
+            className={mode === "async" ? "choice active" : "choice"}
+            onClick={() => setMode("async")}
+          >
+            Friends
           </button>
         </div>
       </section>
@@ -123,6 +162,7 @@ export function SetupScreen(props: SetupScreenProps) {
         </div>
       </section>
 
+      {mode !== "quick_play" && (
       <section className="setup-block">
         <h2>Table size</h2>
         <div className="choice-row">
@@ -161,9 +201,61 @@ export function SetupScreen(props: SetupScreenProps) {
           </label>
         )}
       </section>
+      )}
 
-      <button type="button" className="start-campaign" onClick={start}>
-        Open the Map
+      {mode === "quick_play" && (
+        <section className="setup-block">
+          <h2>Live table</h2>
+          <p className="setup-lead">
+            Four commanders. 35-second turns, with 2 seconds of grace so a late tap still counts.
+          </p>
+          {!quickPlayReady && <p className="error-banner">This map has no 4-player table.</p>}
+        </section>
+      )}
+
+      {mode === "async" && (
+        <section className="setup-block">
+          <h2>Friends room</h2>
+          <label className="fog-toggle">
+            <input
+              type="checkbox"
+              checked={wildernessFog}
+              onChange={(event) => setWildernessFog(event.target.checked)}
+            />
+            Wilderness Fog (Low / Med / High)
+          </label>
+          <label className="join-code">
+            <span>Join with a code</span>
+            <input
+              value={joinCode}
+              inputMode="text"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={4}
+              placeholder="4 characters"
+              aria-label="Room code"
+              onChange={(event) => setJoinCode(normalizeRoomCode(event.target.value))}
+            />
+          </label>
+          <button
+            type="button"
+            className="choice"
+            disabled={joinCode.length !== 4}
+            onClick={() => props.onJoinRoom(joinCode)}
+          >
+            Join room
+          </button>
+        </section>
+      )}
+
+      <button
+        type="button"
+        className="start-campaign"
+        disabled={mode === "quick_play" && !quickPlayReady}
+        onClick={start}
+      >
+        {mode === "quick_play" ? "Find a Table" : mode === "async" ? "Create Room" : "Open the Map"}
       </button>
     </div>
   );

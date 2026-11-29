@@ -65,6 +65,7 @@ import {
   removeLastOrder,
   troopsAvailable,
 } from "./game/orderDraft";
+import { bootOnline, createRoom, joinRoom, leaveOnline, quickPlay, useOnlineTable } from "./net/onlineTable";
 import { MapView, type DraftArrow } from "./map/MapView";
 import type { ReplayFx } from "./map/ReplayFxLayer";
 import { FACTION_THEMES } from "./theme/factions";
@@ -75,6 +76,8 @@ import { MapLegend } from "./ui/MapLegend";
 import { MapPingSelector } from "./ui/MapPingSelector";
 import { OrderPips } from "./ui/OrderPips";
 import { PassCurtain } from "./ui/PassCurtain";
+import { OnlineLobby } from "./ui/OnlineLobby";
+import { OnlineMatch } from "./ui/OnlineMatch";
 import { SetupScreen } from "./ui/SetupScreen";
 import { TroopSliderPill } from "./ui/TroopSliderPill";
 import {
@@ -109,6 +112,7 @@ function previewLabel(
 }
 
 export default function App() {
+  const net = useOnlineTable();
   const [session, setSession] = useState<MatchSession | null>(null);
   const [reinforceMode, setReinforceMode] = useState(false);
   const [pingKind, setPingKind] = useState<MapPingKind | null>(null);
@@ -131,6 +135,10 @@ export default function App() {
 
   const sessionRef = useRef(session);
   sessionRef.current = session;
+
+  useEffect(() => {
+    bootOnline();
+  }, []);
 
   const onStart = (options: SetupOptions) => {
     setSession(createMatchSession(options));
@@ -302,11 +310,24 @@ export default function App() {
     };
   }, [onReplayComplete]);
 
+  if (net.phase === "connecting" || net.phase === "queued" || net.phase === "room") {
+    return <OnlineLobby snap={net} onLeave={leaveOnline} />;
+  }
+  if (net.phase === "table") {
+    return <OnlineMatch snap={net} />;
+  }
+
   if (!session || session.screen === "setup") {
     return (
       <div className="device-shell">
         <div className="device-frame">
-          <SetupScreen onStart={onStart} />
+          <SetupScreen
+            onStart={onStart}
+            onQuickPlay={quickPlay}
+            onCreateRoom={createRoom}
+            onJoinRoom={joinRoom}
+            notice={net.error}
+          />
           <TutorialOverlay open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
           <button
             type="button"
