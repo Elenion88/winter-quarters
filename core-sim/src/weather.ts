@@ -54,15 +54,20 @@ function hazardsForRound(
 ): readonly Hazard[] {
   const hazards: Hazard[] = [];
 
+  // Resolve Deep Freeze first so Local Blizzards can avoid open ice-bridge landings.
+  const deepFreeze: Extract<Hazard, { kind: "deep_freeze" }> | undefined =
+    mutators.freezingRivers && isDeepFreezeRound(map, hazardSeed, roundNumber)
+      ? generateDeepFreeze(map)
+      : undefined;
+  const blizzardExcluded =
+    deepFreeze !== undefined ? deepFreezeEndpointIds(deepFreeze) : undefined;
+
   if (mutators.blizzards) {
-    const blizzard = generateBlizzard(map, hazardSeed, roundNumber);
+    const blizzard = generateBlizzard(map, hazardSeed, roundNumber, blizzardExcluded);
     if (blizzard !== undefined) hazards.push(blizzard);
   }
 
-  if (mutators.freezingRivers && isDeepFreezeRound(map, hazardSeed, roundNumber)) {
-    const deepFreeze = generateDeepFreeze(map);
-    if (deepFreeze !== undefined) hazards.push(deepFreeze);
-  }
+  if (deepFreeze !== undefined) hazards.push(deepFreeze);
 
   if (mutators.shiftingBlockades) {
     const blockade = generateSeaBlockade(map, hazardSeed, roundNumber);
@@ -81,6 +86,7 @@ function generateBlizzard(
   map: MapGraph,
   hazardSeed: number,
   roundNumber: number,
+  excluded: ReadonlySet<string> | undefined,
 ): Hazard | undefined {
   if (map.territories.length < BLIZZARD_MIN_TERRITORIES) return undefined;
 
@@ -89,11 +95,12 @@ function generateBlizzard(
     mixSeeds(hashString(map.id), hazardSeed >>> 0, hashString("blizzard"), epoch >>> 0),
   );
   const adjacency = buildAdjacency(map);
-  const ids = sortedTerritoryIds(map);
+  const ids = sortedTerritoryIds(map).filter((id) => excluded === undefined || !excluded.has(id));
+  if (ids.length < BLIZZARD_MIN_TERRITORIES) return undefined;
   const size = nextIntInclusive(rng, BLIZZARD_MIN_TERRITORIES, BLIZZARD_MAX_TERRITORIES);
   const startOrder = shuffleCopy(ids, rng);
   for (const start of startOrder) {
-    const blob = growConnectedBlob(adjacency, start, size, rng);
+    const blob = growConnectedBlob(adjacency, start, size, rng, excluded);
     if (blob.length >= BLIZZARD_MIN_TERRITORIES) {
       return { kind: "blizzard", territoryIds: Object.freeze(blob) };
     }
@@ -101,10 +108,22 @@ function generateBlizzard(
   return undefined;
 }
 
-function generateDeepFreeze(map: MapGraph): Hazard | undefined {
+function generateDeepFreeze(
+  map: MapGraph,
+): Extract<Hazard, { kind: "deep_freeze" }> | undefined {
   const edges = sortedEdgeRefs(map.edges.filter((edge) => edge.borderType === "frozen_river"));
   if (edges.length === 0) return undefined;
   return { kind: "deep_freeze", edges: Object.freeze(edges) };
+}
+
+/** Landing tiles of every frozen-river edge opened by an active Deep Freeze. */
+function deepFreezeEndpointIds(deepFreeze: Extract<Hazard, { kind: "deep_freeze" }>): Set<string> {
+  const ids = new Set<string>();
+  for (const edge of deepFreeze.edges) {
+    ids.add(edge.fromId);
+    ids.add(edge.toId);
+  }
+  return ids;
 }
 
 function isDeepFreezeRound(map: MapGraph, hazardSeed: number, roundNumber: number): boolean {
@@ -172,6 +191,7 @@ function growConnectedBlob(
   start: TerritoryId,
   targetSize: number,
   rng: () => number,
+  excluded: ReadonlySet<string> | undefined,
 ): TerritoryId[] {
   const selected = new Set<string>([start]);
   const ordered: TerritoryId[] = [start];
@@ -180,6 +200,7 @@ function growConnectedBlob(
     const seenFrontier = new Set<string>();
     for (const id of ordered) {
       for (const neighbor of adjacency.get(id) ?? []) {
+        if (excluded?.has(neighbor)) continue;
         if (!selected.has(neighbor) && !seenFrontier.has(neighbor)) {
           seenFrontier.add(neighbor);
           frontier.push(neighbor);

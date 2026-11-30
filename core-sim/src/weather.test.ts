@@ -114,9 +114,50 @@ describe("generateWeather", () => {
         roundNumber: secondRound,
         mutators: allWeatherMutatorsOn,
       });
-      expect(blizzardOf(first.activeHazards)).toEqual(blizzardOf(second.activeHazards));
       expect(blockadeOf(first.activeHazards)).toEqual(blockadeOf(second.activeHazards));
+      // Blizzard epoch is shared, but Deep Freeze exclusions can differ mid-window.
+      const freeze1 = hasDeepFreeze(first.activeHazards);
+      const freeze2 = hasDeepFreeze(second.activeHazards);
+      if (freeze1 === freeze2) {
+        expect(blizzardOf(first.activeHazards)).toEqual(blizzardOf(second.activeHazards));
+      }
     }
+  });
+
+  it("excludes Deep Freeze bridge endpoints from Local Blizzard targets", () => {
+    expect(frozenRiverEndpoints(map).size).toBeGreaterThan(0);
+
+    let freezeRoundsChecked = 0;
+    let blizzardAlongsideFreeze = 0;
+    for (let seed = 0; seed < 200; seed += 1) {
+      for (let roundNumber = 1; roundNumber <= 16; roundNumber += 1) {
+        const weather = generateWeather({
+          map,
+          hazardSeed: (seed * 2654435761) >>> 0,
+          roundNumber,
+          mutators: allWeatherMutatorsOn,
+        });
+        const freeze = weather.activeHazards.find((hazard) => hazard.kind === "deep_freeze");
+        if (!freeze || freeze.kind !== "deep_freeze") continue;
+        freezeRoundsChecked += 1;
+
+        const bridgeEnds = new Set<string>();
+        for (const edge of freeze.edges) {
+          bridgeEnds.add(edge.fromId);
+          bridgeEnds.add(edge.toId);
+        }
+        expect(bridgeEnds.size).toBeGreaterThan(0);
+
+        const blizzard = weather.activeHazards.find((hazard) => hazard.kind === "blizzard");
+        if (!blizzard || blizzard.kind !== "blizzard") continue;
+        blizzardAlongsideFreeze += 1;
+        for (const id of blizzard.territoryIds) {
+          expect(bridgeEnds.has(id)).toBe(false);
+        }
+      }
+    }
+    expect(freezeRoundsChecked).toBeGreaterThan(0);
+    expect(blizzardAlongsideFreeze).toBeGreaterThan(0);
   });
 
   it("only fires deep freeze on the seeded 3-or-4-round cycle", () => {
@@ -239,6 +280,20 @@ function blizzardOf(hazards: readonly { kind: string; territoryIds?: readonly st
 
 function blockadeOf(hazards: readonly { kind: string; edges?: unknown }[]) {
   return hazards.find((hazard) => hazard.kind === "sea_blockade");
+}
+
+function hasDeepFreeze(hazards: readonly { kind: string }[]): boolean {
+  return hazards.some((hazard) => hazard.kind === "deep_freeze");
+}
+
+function frozenRiverEndpoints(board: typeof map): Set<string> {
+  const ids = new Set<string>();
+  for (const edge of board.edges) {
+    if (edge.borderType !== "frozen_river") continue;
+    ids.add(edge.fromId);
+    ids.add(edge.toId);
+  }
+  return ids;
 }
 
 function longWinterOf(
