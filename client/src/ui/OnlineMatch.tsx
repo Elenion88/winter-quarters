@@ -33,6 +33,7 @@ import {
   troopsAvailable,
   type OrderDraft,
 } from "../game/orderDraft";
+import { boardAfterEvents } from "../game/replayBoard";
 import type { FogBand, PlayerView } from "../net/messages";
 import { finishOnlineReplay, leaveOnline, lockOnlineOrders, type OnlineSnapshot } from "../net/onlineTable";
 import { factionLabel, presentTable } from "../net/tableState";
@@ -42,11 +43,13 @@ import { FACTION_THEMES, type FactionTheme } from "../theme/factions";
 import { CoachBanner } from "./CoachBanner";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DispatchReplayOverlay } from "./DispatchReplayOverlay";
+import { LongWinterWarning } from "./LongWinterWarning";
 import { MapLegend } from "./MapLegend";
 import { MapPingSelector } from "./MapPingSelector";
 import { SeatChecks, TurnClock } from "./MatchStatus";
 import { OrderPips } from "./OrderPips";
 import { TroopSliderPill } from "./TroopSliderPill";
+import { TutorialOverlay } from "./TutorialOverlay";
 
 function marchCapOrReason(
   map: MapGraph,
@@ -82,6 +85,7 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly view: Player
   const [pingKind, setPingKind] = useState<MapPingKind | null>(null);
   const [muted, setMuted] = useState(isMuted);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [replayBeat, setReplayBeat] = useState<{ key: number; frame: ReplayFrame } | null>(null);
   const [replayArmed, setReplayArmed] = useState(false);
@@ -122,6 +126,18 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly view: Player
   const sealed = view.yourOrders !== null;
   const planning = table.screen === "planning" && !sealed;
   const error = localError ?? props.snap.error;
+
+  const mapState = (() => {
+    if (table.screen !== "replay" || !table.replayFromView) return presented.state;
+    const base = presentTable(table.replayFromView).state;
+    const completed =
+      !replayBeat || replayBeat.frame.eventIndex < 0
+        ? 0
+        : replayBeat.frame.beatProgress >= 1
+          ? replayBeat.frame.eventIndex + 1
+          : replayBeat.frame.eventIndex;
+    return boardAfterEvents(base, table.replayEvents, completed);
+  })();
 
   const draftArrows: DraftArrow[] = [
     ...draft.tacticalOrders
@@ -269,6 +285,14 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly view: Player
                 <button type="button" className="hud-btn" aria-label="Menu" onClick={() => setMenuOpen(true)}>
                   Menu
                 </button>
+                <button
+                  type="button"
+                  className="hud-btn hud-help"
+                  aria-label="How to Play"
+                  onClick={() => setTutorialOpen(true)}
+                >
+                  ?
+                </button>
               </div>
               <div className="hud-title">
                 <p className="brand-mark">Winter Quarters</p>
@@ -296,10 +320,11 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly view: Player
               </div>
             </header>
             <SeatChecks you={view.you} seats={view.seats} />
+            {table.screen === "planning" && <LongWinterWarning state={presented.state} />}
             <div className="map-stage">
               <MapView
                 map={presented.map}
-                state={presented.state}
+                state={mapState}
                 localPlayerId={view.you}
                 selectedId={reinforceMode || !planning ? null : draft.selectedFromId}
                 highlightIds={highlightIds}
@@ -457,6 +482,7 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly view: Player
             )}
           </div>
         )}
+        <TutorialOverlay open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
         <ConfirmDialog
           open={menuOpen}
           title="Leave the table?"

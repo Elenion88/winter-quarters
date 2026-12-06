@@ -468,12 +468,15 @@ h2,
   position: absolute;
   right: 10px;
   bottom: 10px;
+  top: 10px;
   z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  justify-content: flex-end;
   gap: 6px;
   pointer-events: none;
+  max-height: calc(100% - 20px);
 }
 
 .map-legend > * {
@@ -481,6 +484,7 @@ h2,
 }
 
 .map-legend-toggle {
+  flex: 0 0 auto;
   font-family: "Cormorant Garamond", Georgia, serif;
   font-size: 0.85rem;
   letter-spacing: 0.04em;
@@ -498,8 +502,11 @@ h2,
 }
 
 .map-legend-panel {
-  width: min(240px, calc(100vw - 48px));
-  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  width: min(260px, calc(100vw - 48px));
   border-radius: 10px;
   border: 1px solid rgba(26, 47, 74, 0.3);
   background: rgba(230, 216, 184, 0.97);
@@ -507,6 +514,51 @@ h2,
   box-shadow: 0 4px 16px rgba(10, 30, 50, 0.25);
   font-size: 0.72rem;
   line-height: 1.35;
+  overflow: hidden;
+}
+
+.map-legend-panel-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid rgba(26, 47, 74, 0.18);
+  background: rgba(230, 216, 184, 0.98);
+}
+
+.map-legend-title {
+  margin: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.map-legend-close {
+  font-family: "Source Sans 3", system-ui, sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(26, 47, 74, 0.3);
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.map-legend-close:hover {
+  background: #efe4c8;
+}
+
+.map-legend-panel-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 12px 10px;
+  -webkit-overflow-scrolling: touch;
 }
 
 .map-legend-heading {
@@ -517,7 +569,7 @@ h2,
   letter-spacing: 0.03em;
 }
 
-.map-legend-heading:first-child {
+.map-legend-panel-body > .map-legend-heading:first-child {
   margin-top: 0;
 }
 
@@ -598,6 +650,12 @@ h2,
   background: var(--blockade, #7a2e2e);
 }
 
+.legend-swatch.long-winter-forecast {
+  background: rgba(170, 195, 220, 0.35);
+  border: 1.5px dashed #6a8eae;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+
 .territory-hot {
   animation: pulse-hot 900ms ease-in-out infinite;
 }
@@ -653,7 +711,8 @@ h2,
 
 .blizzard-forecast,
 .ice-forecast,
-.blockade-forecast {
+.blockade-forecast,
+.long-winter-forecast {
   animation: pulse-forecast 1.4s ease-in-out infinite;
 }
 
@@ -1047,6 +1106,63 @@ h2,
   margin: 0;
   font-size: 1.4rem;
   font-variant-numeric: tabular-nums;
+}
+
+.lobby-roster {
+  margin: 10px 0 0;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.lobby-countdown {
+  margin: 16px 0 4px;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  text-align: center;
+}
+
+.lobby-countdown-label {
+  margin: 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--seal-wax);
+}
+
+.lobby-countdown-digit {
+  margin: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 4.2rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  animation: lobby-countdown-pulse 900ms ease-in-out infinite;
+}
+
+@keyframes lobby-countdown-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.88;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.long-winter-warning {
+  margin: 0 12px 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(90, 120, 150, 0.45);
+  background: rgba(190, 210, 230, 0.35);
+  color: var(--ink);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-align: center;
 }
 
 .fog-toggle,

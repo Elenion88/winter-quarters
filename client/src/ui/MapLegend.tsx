@@ -5,91 +5,109 @@ export function MapLegend() {
 
   return (
     <div className={`map-legend ${open ? "open" : ""}`}>
+      {open && (
+        <div className="map-legend-panel" role="dialog" aria-label="Map legend" aria-modal="false">
+          <div className="map-legend-panel-head">
+            <p className="map-legend-title">Legend</p>
+            <button
+              type="button"
+              className="map-legend-close"
+              aria-label="Close legend"
+              onClick={() => setOpen(false)}
+            >
+              Close
+            </button>
+          </div>
+          <div className="map-legend-panel-body">
+            <p className="map-legend-heading">Landmarks</p>
+            <ul>
+              <li>
+                <LegendStar />
+                <span>
+                  <strong>Star Fort</strong> — +35% Def
+                </span>
+              </li>
+              <li>
+                <LegendAnchor />
+                <span>
+                  <strong>Harbor Port</strong> — +1 Troop income
+                </span>
+              </li>
+              <li>
+                <LegendArsenal />
+                <span>
+                  <strong>Command Arsenal</strong> — +1 Order
+                </span>
+              </li>
+              <li>
+                <LegendEntrench />
+                <span>
+                  <strong>Entrench</strong> — shield badge; +25% Def this round
+                </span>
+              </li>
+            </ul>
+            <p className="map-legend-heading">Crossings</p>
+            <ul>
+              <li>
+                <LegendDock kind="sea" />
+                <span>
+                  <strong>Sea lane</strong> — dashed route between two boat docks
+                </span>
+              </li>
+              <li>
+                <LegendDock kind="bridge" />
+                <span>
+                  <strong>River crossing</strong> — dashed route between two bridge docks
+                </span>
+              </li>
+              <li>
+                <span className="legend-swatch ice-cracked" />
+                <span>
+                  <strong>Frozen river</strong> — cracked/broken ice (impassable) until Deep Freeze
+                </span>
+              </li>
+              <li>
+                <span className="legend-swatch ice" />
+                <span>
+                  <strong>Deep Freeze bridge</strong> — solid glowing ice; crossable only while Deep Freeze is active
+                </span>
+              </li>
+              <li>
+                <span className="legend-swatch bridge" />
+                <span>Blue line on a shared border — river you can cross there</span>
+              </li>
+            </ul>
+            <p className="map-legend-heading">Weather</p>
+            <ul>
+              <li>
+                <span className="legend-swatch blizzard" />
+                <span>Local blizzard — frosted storm overlay + snowflake; that tile sealed</span>
+              </li>
+              <li>
+                <span className="legend-swatch ice" />
+                <span>Long Winter — muted ice/slate outer rings with lock badge (center playable through Round 16)</span>
+              </li>
+              <li>
+                <span className="legend-swatch long-winter-forecast" />
+                <span>Long Winter forecast — pulsing frost outline on tiles that seal next round</span>
+              </li>
+              <li>
+                <LegendDock kind="blocked" />
+                <span>Blockade — red lane with an X; no crossing this round</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      )}
       <button
         type="button"
         className="map-legend-toggle"
         aria-expanded={open}
+        aria-controls={open ? undefined : undefined}
         onClick={() => setOpen((v) => !v)}
       >
         Legend
       </button>
-      {open && (
-        <div className="map-legend-panel" role="region" aria-label="Map legend">
-          <p className="map-legend-heading">Landmarks</p>
-          <ul>
-            <li>
-              <LegendStar />
-              <span>
-                <strong>Star Fort</strong> — +35% Def
-              </span>
-            </li>
-            <li>
-              <LegendAnchor />
-              <span>
-                <strong>Harbor Port</strong> — +1 Troop income
-              </span>
-            </li>
-            <li>
-              <LegendArsenal />
-              <span>
-                <strong>Command Arsenal</strong> — +1 Order
-              </span>
-            </li>
-            <li>
-              <LegendEntrench />
-              <span>
-                <strong>Entrench</strong> — shield badge; +25% Def this round
-              </span>
-            </li>
-          </ul>
-          <p className="map-legend-heading">Crossings</p>
-          <ul>
-            <li>
-              <LegendDock kind="sea" />
-              <span>
-                <strong>Sea lane</strong> — dashed route between two boat docks
-              </span>
-            </li>
-            <li>
-              <LegendDock kind="bridge" />
-              <span>
-                <strong>River crossing</strong> — dashed route between two bridge docks
-              </span>
-            </li>
-            <li>
-              <span className="legend-swatch ice-cracked" />
-              <span>
-                <strong>Frozen river</strong> — cracked/broken ice (impassable) until Deep Freeze
-              </span>
-            </li>
-            <li>
-              <span className="legend-swatch ice" />
-              <span>
-                <strong>Deep Freeze bridge</strong> — solid glowing ice; crossable only while Deep Freeze is active
-              </span>
-            </li>
-            <li>
-              <span className="legend-swatch bridge" />
-              <span>Blue line on a shared border — river you can cross there</span>
-            </li>
-          </ul>
-          <p className="map-legend-heading">Weather</p>
-          <ul>
-            <li>
-              <span className="legend-swatch blizzard" />
-              <span>Local blizzard — frosted storm overlay + snowflake; that tile sealed</span>
-            </li>
-            <li>
-              <span className="legend-swatch ice" />
-              <span>Long Winter — muted ice/slate outer rings with lock badge (center playable through Round 16)</span>
-            </li>
-            <li>
-              <LegendDock kind="blocked" />
-              <span>Blockade — red lane with an X; no crossing this round</span>
-            </li>
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

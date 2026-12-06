@@ -197,6 +197,10 @@ export function MapView(props: MapViewProps) {
   const forecastBlizzard = blizzardTerritorySet(props.state.forecastHazards);
   const activeBlizzard = blizzardTerritorySet(props.state.activeHazards);
   const activeLongWinter = longWinterTerritorySet(props.state.activeHazards);
+  const forecastLongWinter = longWinterTerritorySet(props.state.forecastHazards);
+  const longWinterWarningIds = new Set(
+    [...forecastLongWinter].filter((id) => !activeLongWinter.has(id)),
+  );
   const longWinterBlanket =
     activeLongWinter.size > 0 &&
     activeLongWinter.size >= Math.ceil(props.map.territories.length * 0.6);
@@ -549,6 +553,7 @@ export function MapView(props: MapViewProps) {
             const selected = props.selectedId === node.id;
             const localBlizzard = activeBlizzard.has(node.id);
             const longWinterTile = activeLongWinter.has(node.id);
+            const longWinterSoon = longWinterWarningIds.has(node.id);
             const forecast =
               !localBlizzard && !longWinterTile && forecastBlizzard.has(node.id);
             return (
@@ -602,6 +607,17 @@ export function MapView(props: MapViewProps) {
                       pointerEvents="none"
                     />
                   </>
+                )}
+                {longWinterSoon && (
+                  <path
+                    d={g.path}
+                    fill="rgba(150, 175, 205, 0.22)"
+                    stroke="#7a9bb8"
+                    strokeWidth={0.045}
+                    strokeDasharray="0.12 0.08"
+                    className="long-winter-forecast"
+                    pointerEvents="none"
+                  />
                 )}
                 {forecast && (
                   <path

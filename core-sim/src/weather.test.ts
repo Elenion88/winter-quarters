@@ -13,6 +13,7 @@ import {
   BLIZZARD_DRIFT_ROUNDS,
   DEEP_FREEZE_CYCLE_MAX,
   DEEP_FREEZE_CYCLE_MIN,
+  LONG_WINTER_EXPAND_ROUNDS,
   SEA_BLOCKADE_ROTATE_ROUNDS,
   generateWeather,
 } from "./weather.js";
@@ -97,10 +98,10 @@ describe("generateWeather", () => {
     }
   });
 
-  it("holds blizzard and sea blockade locations steady for their drift windows", () => {
+  it("holds sea blockade locations steady for their rotate windows", () => {
     const hazardSeed = 0xdecafbad;
     for (let epoch = 0; epoch < 5; epoch += 1) {
-      const firstRound = epoch * BLIZZARD_DRIFT_ROUNDS + 1;
+      const firstRound = epoch * SEA_BLOCKADE_ROTATE_ROUNDS + 1;
       const secondRound = firstRound + 1;
       const first = generateWeather({
         map,
@@ -115,12 +116,28 @@ describe("generateWeather", () => {
         mutators: allWeatherMutatorsOn,
       });
       expect(blockadeOf(first.activeHazards)).toEqual(blockadeOf(second.activeHazards));
-      // Blizzard epoch is shared, but Deep Freeze exclusions can differ mid-window.
-      const freeze1 = hasDeepFreeze(first.activeHazards);
-      const freeze2 = hasDeepFreeze(second.activeHazards);
-      if (freeze1 === freeze2) {
-        expect(blizzardOf(first.activeHazards)).toEqual(blizzardOf(second.activeHazards));
-      }
+    }
+  });
+
+  it("drifts Local Blizzard every round so the same tiles are never held for multi-round lockouts", () => {
+    expect(BLIZZARD_DRIFT_ROUNDS).toBe(1);
+    const hazardSeed = 0xdecafbad;
+    const keys: string[] = [];
+    for (let roundNumber = 1; roundNumber <= 8; roundNumber += 1) {
+      const weather = generateWeather({
+        map,
+        hazardSeed,
+        roundNumber,
+        mutators: allWeatherMutatorsOn,
+      });
+      const blob = blizzardOf(weather.activeHazards);
+      if (!blob || !("territoryIds" in blob)) continue;
+      keys.push([...blob.territoryIds].sort().join("|"));
+    }
+    expect(keys.length).toBeGreaterThan(1);
+    // Consecutive rounds must not reuse the same sealed set.
+    for (let index = 1; index < keys.length; index += 1) {
+      expect(keys[index]).not.toEqual(keys[index - 1]);
     }
   });
 
@@ -203,7 +220,7 @@ describe("generateWeather", () => {
       generateWeather({
         map,
         hazardSeed: 1,
-        roundNumber: LONG_WINTER_START_ROUND + BLIZZARD_DRIFT_ROUNDS,
+        roundNumber: LONG_WINTER_START_ROUND + LONG_WINTER_EXPAND_ROUNDS,
         mutators: allWeatherMutatorsOn,
       }).activeHazards,
     );
@@ -211,6 +228,45 @@ describe("generateWeather", () => {
     expect(later.length).toBeGreaterThan(start.length);
     for (const id of start) {
       expect(later).toContain(id);
+    }
+  });
+
+  it("seals Long Winter from the geometric center so the first wave is not one flank", () => {
+    const start = longWinterOf(
+      generateWeather({
+        map,
+        hazardSeed: 1,
+        roundNumber: LONG_WINTER_START_ROUND,
+        mutators: allWeatherMutatorsOn,
+      }).activeHazards,
+    );
+    expect(start.length).toBeGreaterThan(0);
+
+    const cx =
+      map.territories.reduce((sum, territory) => sum + territory.labelAnchor.x, 0) /
+      map.territories.length;
+    const cy =
+      map.territories.reduce((sum, territory) => sum + territory.labelAnchor.y, 0) /
+      map.territories.length;
+
+    const sealed = new Set(start);
+    let left = 0;
+    let right = 0;
+    let above = 0;
+    let below = 0;
+    for (const territory of map.territories) {
+      if (!sealed.has(territory.id)) continue;
+      if (territory.labelAnchor.x < cx) left += 1;
+      else right += 1;
+      if (territory.labelAnchor.y < cy) above += 1;
+      else below += 1;
+    }
+    // A balanced outer wave should touch both map halves when it has enough tiles.
+    if (start.length >= 4) {
+      expect(left).toBeGreaterThan(0);
+      expect(right).toBeGreaterThan(0);
+      expect(above).toBeGreaterThan(0);
+      expect(below).toBeGreaterThan(0);
     }
   });
 
@@ -269,8 +325,10 @@ describe("generateWeather", () => {
     expect(sequence(10, map)).not.toEqual(sequence(10, tinyMap));
   });
 
-  it("keeps sea blockade rotation on the same cadence as blizzard drift", () => {
-    expect(SEA_BLOCKADE_ROTATE_ROUNDS).toBe(BLIZZARD_DRIFT_ROUNDS);
+  it("keeps Long Winter expansion on a two-round cadence independent of blizzard drift", () => {
+    expect(LONG_WINTER_EXPAND_ROUNDS).toBe(2);
+    expect(SEA_BLOCKADE_ROTATE_ROUNDS).toBe(2);
+    expect(BLIZZARD_DRIFT_ROUNDS).toBe(1);
   });
 });
 

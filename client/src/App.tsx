@@ -54,6 +54,7 @@ import {
   type MatchSession,
   type SetupOptions,
 } from "./game/matchSession";
+import { boardAfterEvents } from "./game/replayBoard";
 import {
   addEntrench,
   adjustPendingTroops,
@@ -72,6 +73,7 @@ import { FACTION_THEMES } from "./theme/factions";
 import { CoachBanner } from "./ui/CoachBanner";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { DispatchReplayOverlay } from "./ui/DispatchReplayOverlay";
+import { LongWinterWarning } from "./ui/LongWinterWarning";
 import { MapLegend } from "./ui/MapLegend";
 import { MapPingSelector } from "./ui/MapPingSelector";
 import { OrderPips } from "./ui/OrderPips";
@@ -512,6 +514,17 @@ export default function App() {
     return neighbors;
   })();
 
+  const mapState = (() => {
+    if (active.screen !== "replay" || !active.replayFromState) return active.state;
+    const completed =
+      !replayBeat || replayBeat.frame.eventIndex < 0
+        ? 0
+        : replayBeat.frame.beatProgress >= 1
+          ? replayBeat.frame.eventIndex + 1
+          : replayBeat.frame.eventIndex;
+    return boardAfterEvents(active.replayFromState, active.lastEvents, completed);
+  })();
+
   return (
     <div className="device-shell">
       <div className="device-frame" style={{ ["--faction" as string]: theme.fill }}>
@@ -607,10 +620,12 @@ export default function App() {
               </div>
             </header>
 
+            {session.screen === "planning" && <LongWinterWarning state={session.state} />}
+
             <div className="map-stage">
               <MapView
                 map={session.map}
-                state={session.state}
+                state={mapState}
                 localPlayerId={humanId}
                 selectedId={reinforceMode ? null : session.draft.selectedFromId}
                 highlightIds={highlightIds}

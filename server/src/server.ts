@@ -11,7 +11,7 @@ import {
   type PlayerId,
 } from "@winter-quarters/core-sim";
 import { randomRoomCode } from "./codes.js";
-import { GRACE_MS, QUICK_PLAY_MS } from "./constants.js";
+import { GRACE_MS, MATCH_START_COUNTDOWN_MS, QUICK_PLAY_MS } from "./constants.js";
 import { AuthoritativeMatch, sendJson } from "./match.js";
 import type { ClientMessage, ServerMessage } from "./protocol.js";
 import { resolveClientDist, serveClient } from "./static.js";
@@ -55,11 +55,21 @@ interface WaitingRoom {
   live: boolean;
   sockets: WebSocket[];
   match: AuthoritativeMatch | null;
+  /** When set, the table is full and the 3-2-1 countdown is running. */
+  countdownEndsAt: number | null;
+  lastCountdownSec: number | null;
 }
 
 interface QueueEntry {
   socket: WebSocket;
   mapId: CuratedMapId;
+}
+
+interface PendingQuickStart {
+  mapId: CuratedMapId;
+  sockets: WebSocket[];
+  countdownEndsAt: number;
+  lastCountdownSec: number | null;
 }
 
 /**
@@ -80,6 +90,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
   const matches = new Set<AuthoritativeMatch>();
   const rooms = new Map<string, WaitingRoom>();
   const queues = new Map<string, QueueEntry[]>();
+  const pendingQuickStarts: PendingQuickStart[] = [];
   const binding = new WeakMap<WebSocket, SeatBinding>();
   const host = ipv4Host(options.host ?? "127.0.0.1");
   const clientDist = resolveClientDist(options.clientDist);
@@ -95,6 +106,33 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
   function handleTick(next: number): void {
     now = next;
     for (const match of matches) match.tick(now);
+    for (const room of rooms.values()) {
+      if (room.match || room.countdownEndsAt === null) continue;
+      const remainingMs = room.countdownEndsAt - now;
+      const sec = Math.max(1, Math.ceil(remainingMs / 1000));
+      if (remainingMs <= 0) {
+        beginRoomMatch(room);
+        continue;
+      }
+      if (room.lastCountdownSec !== sec) {
+        room.lastCountdownSec = sec;
+        broadcastRoom(room);
+      }
+    }
+    for (let index = pendingQuickStarts.length - 1; index >= 0; index -= 1) {
+      const pending = pendingQuickStarts[index]!;
+      const remainingMs = pending.countdownEndsAt - now;
+      const sec = Math.max(1, Math.ceil(remainingMs / 1000));
+      if (remainingMs <= 0) {
+        pendingQuickStarts.splice(index, 1);
+        beginQuickMatch(pending.mapId, pending.sockets);
+        continue;
+      }
+      if (pending.lastCountdownSec !== sec) {
+        pending.lastCountdownSec = sec;
+        broadcastQueued(pending.mapId, pending.sockets.length, quickPlayPlayers, sec);
+      }
+    }
   }
 
   const timer =
@@ -166,6 +204,8 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       live: mode === "live",
       sockets: [],
       match: null,
+      countdownEndsAt: null,
+      lastCountdownSec: null,
     };
     rooms.set(code, room);
     return room;
@@ -273,25 +313,52 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
     if (!queue.some((entry) => entry.socket === socket)) queue.push({ socket, mapId });
     queues.set(mapId, queue);
     if (queue.length < quickPlayPlayers) {
-      sendJson(socket, {
-        type: "queued",
-        mapId,
-        waiting: queue.length,
-        needed: quickPlayPlayers,
-      } satisfies ServerMessage);
+      broadcastQueued(mapId, queue.length, quickPlayPlayers, null);
       return;
     }
-    const starters = queue.splice(0, quickPlayPlayers);
+    const starters = queue.splice(0, quickPlayPlayers).map((entry) => entry.socket);
+    const pending: PendingQuickStart = {
+      mapId,
+      sockets: starters,
+      countdownEndsAt: now + MATCH_START_COUNTDOWN_MS,
+      lastCountdownSec: 3,
+    };
+    pendingQuickStarts.push(pending);
+    broadcastQueued(mapId, starters.length, quickPlayPlayers, 3);
+  }
+
+  function beginQuickMatch(mapId: CuratedMapId, sockets: readonly WebSocket[]): void {
     const match = createMatch(mapId, quickPlayPlayers, { ...DEFAULT_AI_MUTATORS }, true);
-    starters.forEach((entry, index) => {
-      const seat = match.bind(index, entry.socket);
-      binding.set(entry.socket, { match, playerId: seat.playerId });
+    sockets.forEach((socket, index) => {
+      const seat = match.bind(index, socket);
+      binding.set(socket, { match, playerId: seat.playerId });
     });
     match.publish("planning");
   }
 
+  function broadcastQueued(
+    mapId: string,
+    waiting: number,
+    needed: number,
+    countdown: number | null,
+  ): void {
+    const message = {
+      type: "queued",
+      mapId,
+      waiting,
+      needed,
+      countdown,
+    } satisfies ServerMessage;
+    const queue = queues.get(mapId) ?? [];
+    for (const entry of queue) sendJson(entry.socket, message);
+    for (const pending of pendingQuickStarts) {
+      if (pending.mapId !== mapId) continue;
+      for (const socket of pending.sockets) sendJson(socket, message);
+    }
+  }
+
   function joinRoom(socket: WebSocket, room: WaitingRoom): void {
-    if (room.match) {
+    if (room.match || room.countdownEndsAt !== null) {
       sendJson(socket, { type: "error", message: "room is already full" });
       return;
     }
@@ -301,14 +368,17 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       return;
     }
     room.sockets.push(socket);
-    sendJson(socket, {
-      type: "room",
-      code: room.code,
-      mapId: room.mapId,
-      playerCount: room.playerCount,
-      seated: room.sockets.length,
-    } satisfies ServerMessage);
+    broadcastRoom(room);
     if (room.sockets.length < room.playerCount) return;
+    room.countdownEndsAt = now + MATCH_START_COUNTDOWN_MS;
+    room.lastCountdownSec = 3;
+    broadcastRoom(room);
+  }
+
+  function beginRoomMatch(room: WaitingRoom): void {
+    if (room.match) return;
+    room.countdownEndsAt = null;
+    room.lastCountdownSec = null;
     const match = createMatch(room.mapId, room.playerCount, room.mutators, room.live);
     room.match = match;
     room.sockets.forEach((waiting, index) => {
@@ -316,6 +386,22 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       binding.set(waiting, { match, playerId: seat.playerId });
     });
     match.publish("planning");
+  }
+
+  function broadcastRoom(room: WaitingRoom): void {
+    const countdown =
+      room.countdownEndsAt === null
+        ? null
+        : Math.max(1, Math.ceil((room.countdownEndsAt - now) / 1000));
+    const message = {
+      type: "room",
+      code: room.code,
+      mapId: room.mapId,
+      playerCount: room.playerCount,
+      seated: room.sockets.length,
+      countdown: room.countdownEndsAt === null ? null : countdown,
+    } satisfies ServerMessage;
+    for (const socket of room.sockets) sendJson(socket, message);
   }
 
   function createMatch(

@@ -7,6 +7,9 @@ export const QUICK_PLAY_MS = 35_000;
  */
 export const GRACE_MS = 2_000;
 
+/** Visible 3-2-1 countdown after a multiplayer table fills, before planning opens. */
+export const MATCH_START_COUNTDOWN_MS = 3_000;
+
 /** Async Friends invite codes are four unambiguous characters. */
 export const ROOM_CODE_LENGTH = 4;
 

@@ -13,6 +13,8 @@ export interface TableModel {
   readonly view: PlayerView;
   readonly screen: "planning" | "replay" | "holding" | "victory";
   readonly replayEvents: PlayerView["events"];
+  /** Planning-phase board captured when dispatch begins, for unspoiled replay. */
+  readonly replayFromView: PlayerView | null;
   readonly queuedPlanning: PlayerView | null;
   readonly replayDone: boolean;
 }
@@ -24,11 +26,13 @@ export interface OnlineSnapshot {
   readonly statusLine: string;
   readonly resuming: boolean;
   readonly queued: { readonly mapId: string; readonly waiting: number; readonly needed: number } | null;
+  readonly queuedCountdown: number | null;
   readonly room: {
     readonly code: string;
     readonly mapId: string;
     readonly playerCount: number;
     readonly seated: number;
+    readonly countdown: number | null;
   } | null;
   readonly code: string | null;
   readonly table: TableModel | null;
@@ -41,6 +45,7 @@ const INITIAL: OnlineSnapshot = {
   statusLine: "",
   resuming: false,
   queued: null,
+  queuedCountdown: null,
   room: null,
   code: null,
   table: null,
@@ -262,7 +267,13 @@ export function finishOnlineReplay(): void {
   if (table.view.winnerId !== null) {
     emit({
       ...snapshot,
-      table: { ...table, screen: "victory", replayEvents: [], replayDone: true },
+      table: {
+        ...table,
+        screen: "victory",
+        replayEvents: [],
+        replayFromView: null,
+        replayDone: true,
+      },
     });
     return;
   }
@@ -274,6 +285,7 @@ export function finishOnlineReplay(): void {
         view: table.queuedPlanning,
         screen: table.queuedPlanning.winnerId ? "victory" : "planning",
         replayEvents: [],
+        replayFromView: null,
         queuedPlanning: null,
         replayDone: false,
       },
@@ -282,7 +294,13 @@ export function finishOnlineReplay(): void {
   }
   emit({
     ...snapshot,
-    table: { ...table, screen: "holding", replayDone: true, replayEvents: table.view.events },
+    table: {
+      ...table,
+      screen: "holding",
+      replayDone: true,
+      replayEvents: table.view.events,
+      replayFromView: null,
+    },
   });
 }
 
@@ -305,26 +323,42 @@ function accept(message: ServerMessage, remember: (token: string) => void): void
     return;
   }
   if (message.type === "queued") {
+    const countdown = message.countdown ?? null;
     emit({
       ...snapshot,
       phase: "queued",
       error: null,
       resuming: false,
-      statusLine: `Waiting for commanders · ${message.waiting}/${message.needed}`,
+      statusLine:
+        countdown != null && countdown > 0
+          ? `Table full — starting in ${countdown}`
+          : `Waiting for commanders · ${message.waiting}/${message.needed}`,
       queued: message,
+      queuedCountdown: countdown,
       table: null,
     });
     return;
   }
   if (message.type === "room") {
+    const countdown = message.countdown ?? null;
     emit({
       ...snapshot,
       phase: "room",
       error: null,
       resuming: false,
       code: message.code,
-      room: message,
-      statusLine: `Share code ${message.code}`,
+      room: {
+        code: message.code,
+        mapId: message.mapId,
+        playerCount: message.playerCount,
+        seated: message.seated,
+        countdown,
+      },
+      queuedCountdown: null,
+      statusLine:
+        countdown != null && countdown > 0
+          ? `Table full — starting in ${countdown}`
+          : `Share code ${message.code} · ${message.seated}/${message.playerCount} seated`,
       table: null,
     });
     return;
@@ -351,6 +385,7 @@ function reduceTable(
         view,
         screen: "victory",
         replayEvents: view.events,
+        replayFromView: null,
         queuedPlanning: null,
         replayDone: true,
       },
@@ -384,6 +419,7 @@ function reduceTable(
         view,
         screen: "replay",
         replayEvents: view.events,
+        replayFromView: live?.screen === "planning" ? live.view : live?.replayFromView ?? null,
         queuedPlanning: null,
         replayDone: false,
       },
@@ -410,6 +446,7 @@ function reduceTable(
       view,
       screen: view.winnerId ? "victory" : "planning",
       replayEvents: [],
+      replayFromView: null,
       queuedPlanning: null,
       replayDone: false,
     },

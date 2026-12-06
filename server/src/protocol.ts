@@ -77,12 +77,21 @@ export type ClientMessage =
 
 export type ServerMessage =
   | PlayerView
-  | { readonly type: "queued"; readonly mapId: string; readonly waiting: number; readonly needed: number }
+  | {
+      readonly type: "queued";
+      readonly mapId: string;
+      readonly waiting: number;
+      readonly needed: number;
+      /** Seconds remaining before the match starts; null while still filling seats. */
+      readonly countdown: number | null;
+    }
   | {
       readonly type: "room";
       readonly code: string;
       readonly mapId: string;
       readonly playerCount: number;
       readonly seated: number;
+      /** Seconds remaining before the match starts; null while still filling seats. */
+      readonly countdown: number | null;
     }
   | { readonly type: "error"; readonly message: string };

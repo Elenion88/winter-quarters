@@ -9,7 +9,14 @@ import type { BorderEdge, MapGraph } from "./map-graph.js";
 import type { Mutators } from "./match-state.js";
 import { createMulberry32, hashString, mixSeeds, nextIntInclusive, pickOne } from "./prng.js";
 
-export const BLIZZARD_DRIFT_ROUNDS = 2;
+/**
+ * How long a Local Blizzard blob holds the same tiles before drifting.
+ * Capped at 1 so a storm cannot lock the same player out for multiple rounds.
+ * (Forecast still telegraphs the next blob one round ahead.)
+ */
+export const BLIZZARD_DRIFT_ROUNDS = 1;
+/** Long Winter expands one annular band every this many rounds (R12 / R14 / R16). */
+export const LONG_WINTER_EXPAND_ROUNDS = 2;
 export const SEA_BLOCKADE_ROTATE_ROUNDS = 2;
 export const DEEP_FREEZE_CYCLE_MIN = 3;
 export const DEEP_FREEZE_CYCLE_MAX = 4;
@@ -164,22 +171,23 @@ function generateSeaBlockade(
 }
 
 /**
- * Freeze outer rings inward on R12 / R14 / R16.
- * The innermost (central Landmark) ring stays playable through the end of Round 16
- * so the map never fully seals into a soft-lock.
+ * Freeze outer annular bands inward on R12 / R14 / R16.
+ * Bands are built from geometric distance so seals advance evenly around the map
+ * rather than collapsing one graph-distance flank first. The central Landmark
+ * core stays playable through Round 16 so the map never soft-locks.
  */
 function generateLongWinter(map: MapGraph, roundNumber: number): Hazard | undefined {
-  const rings = computeOuterRings(map);
-  // rings[0] = outermost … rings[last] = central Landmark ring.
-  const freezable = Math.max(0, rings.length - 1);
-  if (freezable === 0) return undefined;
+  const bands = computeSymmetricSealBands(map);
+  if (bands.length === 0) return undefined;
 
-  const depth = Math.floor((roundNumber - LONG_WINTER_START_ROUND) / BLIZZARD_DRIFT_ROUNDS);
-  const cappedDepth = Math.min(depth, freezable - 1);
+  const depth = Math.floor(
+    (roundNumber - LONG_WINTER_START_ROUND) / LONG_WINTER_EXPAND_ROUNDS,
+  );
+  const cappedDepth = Math.min(depth, bands.length - 1);
   const ids: TerritoryId[] = [];
-  for (let ring = 0; ring <= cappedDepth; ring += 1) {
-    const band = rings[ring];
-    if (band !== undefined) ids.push(...band);
+  for (let band = 0; band <= cappedDepth; band += 1) {
+    const ring = bands[band];
+    if (ring !== undefined) ids.push(...ring);
   }
   if (ids.length === 0) return undefined;
   ids.sort(compareId);
@@ -227,41 +235,77 @@ function shuffleCopy<T>(items: readonly T[], rng: () => number): T[] {
   return copy;
 }
 
-function computeOuterRings(map: MapGraph): readonly (readonly TerritoryId[])[] {
+/**
+ * Freezable annular bands (outer → inner). Root the distance rings at the territory
+ * nearest the geometric centroid so seals advance evenly around the map instead of
+ * collapsing one eccentricity flank first. The central ring stays playable.
+ */
+function computeSymmetricSealBands(map: MapGraph): readonly (readonly TerritoryId[])[] {
   const adjacency = buildAdjacency(map);
   const ids = sortedTerritoryIds(map);
   if (ids.length === 0) return [];
 
-  const center = pickGraphCenter(ids, adjacency);
+  const center = pickGeometricCenter(map, ids);
   const distances = bfsDistances(center, adjacency);
   let maxDistance = 0;
   for (const id of ids) {
     maxDistance = Math.max(maxDistance, distances.get(id) ?? 0);
   }
 
+  // rings[0] = outermost … rings[last] = central playable core.
   const rings: TerritoryId[][] = [];
   for (let distance = maxDistance; distance >= 0; distance -= 1) {
     const band = ids.filter((id) => (distances.get(id) ?? 0) === distance);
     if (band.length > 0) rings.push(band);
   }
-  return rings;
+  if (rings.length <= 1) return [];
+
+  const freezable = rings.slice(0, -1);
+  // Collapse into at most three waves of roughly equal size so R12/R14/R16
+  // each seal a balanced outer annulus rather than a single lopsided BFS ring.
+  const flat = freezable.flat();
+  const waveCount = Math.min(3, flat.length);
+  if (waveCount === 0) return [];
+  if (freezable.length <= waveCount) return freezable;
+
+  const bands: TerritoryId[][] = [];
+  const baseSize = Math.floor(flat.length / waveCount);
+  let remainder = flat.length % waveCount;
+  let cursor = 0;
+  for (let wave = 0; wave < waveCount; wave += 1) {
+    const size = baseSize + (remainder > 0 ? 1 : 0);
+    if (remainder > 0) remainder -= 1;
+    const slice = flat.slice(cursor, cursor + size);
+    slice.sort(compareId);
+    bands.push(slice);
+    cursor += size;
+  }
+  return bands;
 }
 
-function pickGraphCenter(
-  ids: readonly TerritoryId[],
-  adjacency: ReadonlyMap<string, readonly TerritoryId[]>,
-): TerritoryId {
-  let best = ids[0] as TerritoryId;
-  let bestScore = Number.POSITIVE_INFINITY;
+function pickGeometricCenter(map: MapGraph, ids: readonly TerritoryId[]): TerritoryId {
+  let cx = 0;
+  let cy = 0;
+  const byId = new Map(map.territories.map((territory) => [territory.id as string, territory]));
   for (const id of ids) {
-    const distances = bfsDistances(id, adjacency);
-    let eccentricity = 0;
-    for (const other of ids) {
-      eccentricity = Math.max(eccentricity, distances.get(other) ?? 0);
-    }
-    if (eccentricity < bestScore || (eccentricity === bestScore && id < best)) {
+    const node = byId.get(id);
+    if (!node) continue;
+    cx += node.labelAnchor.x;
+    cy += node.labelAnchor.y;
+  }
+  const n = ids.length || 1;
+  cx /= n;
+  cy /= n;
+
+  let best = ids[0] as TerritoryId;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const id of ids) {
+    const node = byId.get(id);
+    if (!node) continue;
+    const dist = Math.hypot(node.labelAnchor.x - cx, node.labelAnchor.y - cy);
+    if (dist < bestDist || (dist === bestDist && id < best)) {
       best = id;
-      bestScore = eccentricity;
+      bestDist = dist;
     }
   }
   return best;

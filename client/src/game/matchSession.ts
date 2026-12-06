@@ -55,6 +55,8 @@ export interface MatchSession {
   readonly draft: OrderDraft;
   readonly lockedOrders: ReadonlyMap<PlayerId, TurnOrderPayload>;
   readonly lastEvents: readonly DispatchEvent[];
+  /** Pre-resolution board kept for Dispatch Replay so outcomes are not spoiled early. */
+  readonly replayFromState: MatchState | null;
   readonly passToPlayerId: PlayerId | null;
   readonly error: string | null;
 }
@@ -153,6 +155,7 @@ export function createMatchSession(options: SetupOptions): MatchSession {
     draft: emptyDraft(startBehindCurtain ? 0 : budget),
     lockedOrders: new Map(),
     lastEvents: [],
+    replayFromState: null,
     passToPlayerId: startBehindCurtain ? firstHuman : null,
     error: null,
   };
@@ -263,6 +266,7 @@ function resolveLockedRound(session: MatchSession): MatchSession {
     ...session,
     state: result.state,
     lastEvents: result.events,
+    replayFromState: session.state,
     lockedOrders: new Map(),
     currentHumanIndex: 0,
     draft: emptyDraft(0),
@@ -286,6 +290,7 @@ export function finishReplay(session: MatchSession): MatchSession {
       passToPlayerId: firstHuman,
       draft: emptyDraft(budget),
       lastEvents: [],
+      replayFromState: null,
     };
   }
   return {
@@ -294,6 +299,7 @@ export function finishReplay(session: MatchSession): MatchSession {
     currentHumanIndex: 0,
     draft: emptyDraft(budget),
     lastEvents: [],
+    replayFromState: null,
   };
 }
 

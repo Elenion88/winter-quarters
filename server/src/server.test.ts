@@ -8,7 +8,7 @@ import { request, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { GRACE_MS, QUICK_PLAY_MS } from "./constants.js";
+import { GRACE_MS, MATCH_START_COUNTDOWN_MS, QUICK_PLAY_MS } from "./constants.js";
 import type { PlayerView, ServerMessage } from "./protocol.js";
 import { startGameServer, type RunningServer } from "./server.js";
 import { serveClient } from "./static.js";
@@ -50,6 +50,8 @@ describe("multiplayer server", () => {
     const [a, b] = await Promise.all([connect(server), connect(server)]);
     a.send({ type: "join_room", code: created.code });
     b.send({ type: "join_room", code: created.code });
+    await expectCountdown(a);
+    finishCountdown(server);
     const viewA = await a.state();
     const viewB = await b.state();
     expect(viewA.you).not.toBe(viewB.you);
@@ -112,6 +114,8 @@ describe("multiplayer server", () => {
     const [a, b] = await Promise.all([connect(server), connect(server)]);
     a.send({ type: "join_room", code: created.code });
     b.send({ type: "join_room", code: created.code });
+    await expectCountdown(a);
+    finishCountdown(server);
     const view = await a.state();
     expect(view.mutators.wildernessFog).toBe(true);
 
@@ -157,6 +161,8 @@ describe("multiplayer server", () => {
     const [a, b] = await Promise.all([connect(server), connect(server)]);
     a.send({ type: "join_room", code: created.code });
     b.send({ type: "join_room", code: created.code });
+    await expectCountdown(a);
+    finishCountdown(server);
     const viewA = await a.state();
     const viewB = await b.state();
     b.ws.close();
@@ -192,6 +198,8 @@ describe("multiplayer server", () => {
     const [a, b] = await Promise.all([connect(server), connect(server)]);
     a.send({ type: "join_room", code: created.code });
     b.send({ type: "join_room", code: created.code });
+    await expectCountdown(a);
+    finishCountdown(server);
     const viewA = await a.state();
     const viewB = await b.state();
     b.ws.close();
@@ -224,12 +232,14 @@ describe("multiplayer server", () => {
     const [a, b] = await Promise.all([connect(server), connect(server)]);
     a.send({ type: "quick_play", mapId: "twin-rivers" });
     b.send({ type: "quick_play", mapId: "twin-rivers" });
+    await expectQueuedCountdown(a);
+    const startedAt = finishCountdown(server);
     const viewA = await a.state();
     const viewB = await b.state();
-    expect(viewA.deadline).toBe(1_000);
-    expect(viewA.graceUntil).toBe(1_200);
+    expect(viewA.deadline).toBe(startedAt + 1_000);
+    expect(viewA.graceUntil).toBe(startedAt + 1_200);
 
-    server.tick(1_100);
+    server.tick(startedAt + 1_100);
     const mine = viewA.territories.find((territory) => territory.ownerId === viewA.you);
     const theirs = viewB.territories.find((territory) => territory.ownerId === viewB.you);
     a.send({
@@ -259,15 +269,17 @@ describe("multiplayer server", () => {
     const [c, d] = await Promise.all([connect(late), connect(late)]);
     c.send({ type: "quick_play", mapId: "hudson-narrows" });
     d.send({ type: "quick_play", mapId: "hudson-narrows" });
+    await expectQueuedCountdown(c);
+    const lateStarted = finishCountdown(late);
     const lateView = await c.state();
     await d.state();
-    late.tick(1_201);
+    late.tick(lateStarted + 1_201);
     const timedOut = (await c.message((message) => message.type === "state" && message.phase === "dispatch")) as PlayerView;
     expect(timedOut.events.some((event) => event.type === "EVENT_REINFORCE")).toBe(true);
     const reopened = (await c.message(
       (message) => message.type === "state" && message.phase === "planning" && message.roundNumber === lateView.roundNumber + 1,
     )) as PlayerView;
-    expect(reopened.deadline).toBe(1_201 + 1_000);
+    expect(reopened.deadline).toBe(lateStarted + 1_201 + 1_000);
     const home = lateView.territories.find((territory) => territory.ownerId === lateView.you);
     c.send({
       type: "lock_orders",
@@ -281,6 +293,38 @@ describe("multiplayer server", () => {
     });
     const error = await c.message((message) => message.type === "error");
     expect(error.type === "error" ? error.message : "").toMatch(/round number/);
+  });
+
+  it("shows a 3-2-1 countdown after a friends table fills", async () => {
+    const server = await listen();
+    const created = await postRoom(server, { mapId: "twin-rivers", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    const waiting = (await a.message((message) => message.type === "room")) as Extract<
+      ServerMessage,
+      { type: "room" }
+    >;
+    expect(waiting.seated).toBe(1);
+    expect(waiting.countdown).toBeNull();
+    b.send({ type: "join_room", code: created.code });
+    const ready = (await a.message(
+      (message) => message.type === "room" && message.countdown === 3,
+    )) as Extract<ServerMessage, { type: "room" }>;
+    expect(ready.seated).toBe(2);
+    expect(ready.playerCount).toBe(2);
+    server.tick(1_000);
+    const two = (await a.message(
+      (message) => message.type === "room" && message.countdown === 2,
+    )) as Extract<ServerMessage, { type: "room" }>;
+    expect(two.countdown).toBe(2);
+    server.tick(2_000);
+    const one = (await a.message(
+      (message) => message.type === "room" && message.countdown === 1,
+    )) as Extract<ServerMessage, { type: "room" }>;
+    expect(one.countdown).toBe(1);
+    finishCountdown(server);
+    const view = await a.state();
+    expect(view.phase).toBe("planning");
   });
 
   it("serves the client bundle and the JSON API on one port", async () => {
@@ -337,6 +381,20 @@ async function listen(
   });
   servers.push(server);
   return server;
+}
+
+function finishCountdown(server: RunningServer, fromNow = 0): number {
+  const at = fromNow + MATCH_START_COUNTDOWN_MS;
+  server.tick(at);
+  return at;
+}
+
+function expectCountdown(socket: TableSocket): Promise<ServerMessage> {
+  return socket.message((message) => message.type === "room" && message.countdown === 3);
+}
+
+function expectQueuedCountdown(socket: TableSocket): Promise<ServerMessage> {
+  return socket.message((message) => message.type === "queued" && message.countdown === 3);
 }
 
 function fakeResponse(): { status: number; res: ServerResponse } {
