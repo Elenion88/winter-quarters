@@ -8,6 +8,21 @@ export const STAR_FORT_BONUS_RATE = 0.35;
 export const RIVER_CROSSING_PENALTY = 0.15;
 export const WOODS_AMBUSH_THRESHOLD = 6;
 export const WOODS_AMBUSH_LOSS = 1;
+/** An attacker with at least this multiple of the opposing power takes half losses. */
+export const OVERWHELMING_RATIO = 2;
+
+/**
+ * Overwhelming force: an attacking stack whose effective power is at least double
+ * everything it faces loses only half as many troops (rounded up). Defenders never
+ * get this, so massing for a decisive blow beats trading evenly.
+ */
+export function isOverwhelming(ownPower: number, opposingPower: number): boolean {
+  return opposingPower > 0 && ownPower >= OVERWHELMING_RATIO * opposingPower;
+}
+
+export function assaultLosses(rawLosses: number, ownPower: number, opposingPower: number): number {
+  return isOverwhelming(ownPower, opposingPower) ? Math.ceil(rawLosses / 2) : rawLosses;
+}
 
 export interface CombatSideInput {
   readonly troops: number;
@@ -26,6 +41,8 @@ export interface CombatSideResult {
   readonly effectivePower: number;
   readonly losses: number;
   readonly troopsOut: number;
+  /** True when overwhelming force halved this side's losses. */
+  readonly overwhelming: boolean;
 }
 
 export type PreviewOutcome = "attacker_wins" | "defender_holds" | "mutual_wipe";
@@ -103,11 +120,15 @@ export function resolveTwoWayCombat(
     defender.entrenched === true,
     defender.starFort === true,
   );
-  const attackerCombatLosses = Math.min(atk.troopsAfterAttrition, roundNearest(defPower));
+  const overwhelming = isOverwhelming(atk.power, defPower);
+  const attackerCombatLosses = Math.min(
+    atk.troopsAfterAttrition,
+    assaultLosses(roundNearest(defPower), atk.power, defPower),
+  );
   const defenderLosses = Math.min(defender.troops, roundNearest(atk.power));
   return [
-    finalizeSide(attacker.troops, atk.troopsAfterAttrition, atk.power, attackerCombatLosses),
-    finalizeSide(defender.troops, defender.troops, defPower, defenderLosses),
+    finalizeSide(attacker.troops, atk.troopsAfterAttrition, atk.power, attackerCombatLosses, overwhelming),
+    finalizeSide(defender.troops, defender.troops, defPower, defenderLosses, false),
   ];
 }
 
@@ -127,14 +148,14 @@ export function resolveMultiWayCombat(sides: readonly MultiWaySideInput[]): Comb
         side.entrenched === true,
         side.starFort === true,
       );
-      return { troopsIn: side.troops, afterAttrition: side.troops, power };
+      return { troopsIn: side.troops, afterAttrition: side.troops, power, attacker: false };
     }
     const atk = attackerPower(
       side.troops,
       side.riverCrossing === true,
       side.denseWoods === true,
     );
-    return { troopsIn: side.troops, afterAttrition: atk.troopsAfterAttrition, power: atk.power };
+    return { troopsIn: side.troops, afterAttrition: atk.troopsAfterAttrition, power: atk.power, attacker: true };
   });
 
   return prepared.map((self) => {
@@ -143,8 +164,10 @@ export function resolveMultiWayCombat(sides: readonly MultiWaySideInput[]): Comb
       if (other === self) continue;
       opposingPower += other.power;
     }
-    const combatLosses = Math.min(self.afterAttrition, roundNearest(opposingPower));
-    return finalizeSide(self.troopsIn, self.afterAttrition, self.power, combatLosses);
+    const overwhelming = self.attacker && isOverwhelming(self.power, opposingPower);
+    const raw = roundNearest(opposingPower);
+    const combatLosses = Math.min(self.afterAttrition, overwhelming ? assaultLosses(raw, self.power, opposingPower) : raw);
+    return finalizeSide(self.troopsIn, self.afterAttrition, self.power, combatLosses, overwhelming);
   });
 }
 
@@ -157,6 +180,7 @@ function finalizeSide(
   troopsAfterAttrition: number,
   effectivePower: number,
   combatLosses: number,
+  overwhelming: boolean,
 ): CombatSideResult {
   const attritionLoss = troopsIn - troopsAfterAttrition;
   return {
@@ -165,6 +189,7 @@ function finalizeSide(
     effectivePower,
     losses: attritionLoss + combatLosses,
     troopsOut: troopsAfterAttrition - combatLosses,
+    overwhelming,
   };
 }
 
@@ -181,9 +206,12 @@ export function resolveBorderClash(
   sideB: CombatSideResult;
   result: "a_advances" | "b_advances" | "mutual_annihilation";
 } {
+  // Two columns meeting on a bridge are hampered equally, so the penalty cancels out.
+  // Applying it to both let two equal stacks each limp away from a "tie" with a survivor.
+  void riverCrossing;
   const results = resolveMultiWayCombat([
-    { troops: troopsA, role: "attacker", riverCrossing },
-    { troops: troopsB, role: "attacker", riverCrossing },
+    { troops: troopsA, role: "attacker" },
+    { troops: troopsB, role: "attacker" },
   ]);
   const sideA = results[0]!;
   const sideB = results[1]!;

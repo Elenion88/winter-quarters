@@ -91,14 +91,12 @@ export function generateAiOrders(input: GenerateAiOrdersInput): TurnOrderPayload
     map,
     state,
   });
-  const reinforced = new Set(reinforcements.map((entry) => entry.territoryId as string));
 
   const cap = tacticalOrderCap(playerHoldsCommandArsenal(state, map, playerId));
   const conquestNeed = Math.ceil(map.territories.length * CONQUEST_THRESHOLD_RATIO);
   const expansionPressure = Math.max(0, conquestNeed - owned.length);
   const candidates = collectTacticalCandidates({
     owned,
-    reinforced,
     weights,
     tiles,
     nodes,
@@ -226,7 +224,6 @@ function pickReinforcements(input: {
 
 function collectTacticalCandidates(input: {
   readonly owned: MatchState["territories"];
-  readonly reinforced: Set<string>;
   readonly weights: PersonalityWeights;
   readonly tiles: Map<string, MatchState["territories"][number]>;
   readonly nodes: ReturnType<typeof nodeIndex>;
@@ -246,7 +243,7 @@ function collectTacticalCandidates(input: {
     const node = input.nodes.get(tile.territoryId);
     const frontier = isFrontierTile(tile, input.adjacency, input.tiles, input.playerId);
 
-    // Entrench candidates (allowed even on reinforced tiles).
+    // Entrench candidates.
     let entrenchScore = 0;
     if (node && node.landmark !== "none") entrenchScore += input.weights.entrenchLandmark;
     if (frontier) entrenchScore += input.weights.entrenchFrontier;
@@ -264,7 +261,7 @@ function collectTacticalCandidates(input: {
       });
     }
 
-    if (input.reinforced.has(tile.territoryId)) continue;
+    // New militia stay put; only the garrison already here can march.
     if (tile.troopCount <= ORDER_CAPS.minGarrison) continue;
 
     const maxSend = tile.troopCount - ORDER_CAPS.minGarrison;

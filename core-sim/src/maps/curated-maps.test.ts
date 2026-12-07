@@ -3,6 +3,7 @@ import { parseMapGraph } from "../map-graph.js";
 import { expectOk } from "../testing/parse.js";
 import {
   CURATED_MAP_IDS,
+  LEGACY_MAP_IDS,
   getRawCuratedMap,
   loadAllCuratedMaps,
   loadCuratedMap,
@@ -26,18 +27,10 @@ function pointInPolygon(
 }
 
 describe("curated launch maps", () => {
-  it("ships exactly the eight hand-balanced layouts", () => {
-    expect([...CURATED_MAP_IDS]).toEqual([
-      "twin-rivers",
-      "sound-archipelago",
-      "appalachian-ridge",
-      "tidewater-peninsula",
-      "star-fort-crossroads",
-      "hudson-narrows",
-      "chesapeake-bay",
-      "frozen-frontier",
-    ]);
-    expect(loadAllCuratedMaps()).toHaveLength(8);
+  it("offers the painted maps and keeps the first boards loadable", () => {
+    expect([...CURATED_MAP_IDS]).toEqual(["the-crossing", "horseshoe-bay", "three-sisters", "iron-pass", "four-winds", "great-lake"]);
+    expect(loadAllCuratedMaps()).toHaveLength(6);
+    for (const id of LEGACY_MAP_IDS) expect(loadCuratedMap(id).id).toBe(id);
   });
 
   it.each([...CURATED_MAP_IDS])("%s parses, connects, and has balanced spawns", (mapId) => {

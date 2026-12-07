@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadCuratedMap } from "../maps/catalog.js";
+import { resolveRound } from "../resolve-round.js";
 import { validateOrders } from "../validate-orders.js";
 import { bootstrapAiMatch, seatsFromPersonalities } from "./bootstrap.js";
 import { generateAiOrders } from "./generate-orders.js";
@@ -91,5 +92,30 @@ describe("generateAiOrders", () => {
     });
     const marches = orders.tacticalOrders.filter((order) => order.type === "march");
     expect(marches.length).toBeGreaterThan(0);
+  });
+
+  it("marches from the start when a commander holds only two territories", () => {
+    // Four- and six-commander tables start everyone on two territories. Militia may land
+    // on both, and the garrisons already there must still be able to march.
+    const frontier = loadCuratedMap("frozen-frontier");
+    for (const spawn of frontier.spawnLayouts.filter((entry) => entry.playerCount >= 4)) {
+      const seats = seatsFromPersonalities(AI_PERSONALITIES, spawn.playerCount);
+      let state = bootstrapAiMatch({ map: frontier, layout: spawn, seats, hazardSeed: 0xc0ffee });
+      let marches = 0;
+      for (let round = 0; round < 3; round += 1) {
+        const orders = seats.map((seat) =>
+          generateAiOrders({ state, map: frontier, playerId: seat.playerId, personality: seat.personality }),
+        );
+        for (const payload of orders) {
+          expect(validateOrders(state, frontier, payload).ok).toBe(true);
+          marches += payload.tacticalOrders.filter((order) => order.type === "march").length;
+        }
+        const next = resolveRound({ state, map: frontier, orders });
+        expect(next.ok).toBe(true);
+        if (!next.ok) return;
+        state = next.state;
+      }
+      expect(marches).toBeGreaterThan(seats.length);
+    }
   });
 });

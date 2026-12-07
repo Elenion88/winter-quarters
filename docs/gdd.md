@@ -94,7 +94,7 @@ To keep turns light, fast, and effortless on a 6-inch phone screen, every player
 
 Players receive new troops based on territories held ($\lfloor \text{Territories} / 3 \rfloor$, minimum 3) plus any held Region/Landmark bonuses.
 
-Anti-Teleportation Rule: Reinforcements can be split across at most 2 owned territories per round, and any territory that receives reinforcements cannot issue an outgoing March order on that same turn. This prevents players from "teleporting" newly spawned armies straight onto an enemy border in a single round.
+Anti-Teleportation Rule: Reinforcements can be split across at most 2 owned territories per round, and newly placed militia cannot march on the turn they arrive. The garrison already standing in a reinforced territory may still march (validated against the pre-reinforcement count), so a commander reduced to one or two territories is never frozen in place. (Revised Dec 2026: previously a reinforced territory could not march at all, which left one-territory players unable to ever attack.)
 
 2. Tactical Orders (Maximum 3 Orders Total per Round):
 
@@ -174,6 +174,8 @@ Total losses for each side equal the opponent’s Effective Power (rounded to th
 
 Example: 6 Attackers (6.0 Power) attack 4 Entrenched Defenders ($4 \times 1.25 = 5.0$ Power). Both sides trade simultaneously: Defenders take 6 casualties (wiped out), Attackers take 5 casualties (1 survivor captures the territory).
 
+Overwhelming Force (added Dec 2026): An attacking stack whose effective power is at least double the effective power it faces loses only half as many troops (rounded up). Defenders never receive this. Example: 6 attackers vs 3 unentrenched defenders lose 2 instead of 3; 8 vs 3 entrenched (power 4) lose 2 instead of 4. Even trades are unchanged, so massing for a decisive blow is rewarded and turtling no longer dominates. In AI-only simulations it roughly tripled battles per round and let 2-player games finish before round 16 about half the time (previously almost never).
+
 UI Guarantee: When dragging an attack arrow onto a visible enemy territory, a crisp preview badge shows the exact outcome based on current visible troops (e.g., Win: +2 Left or Lose: Defender Holds with 1), leaving the mind-game tension entirely on what reinforcements, entrenchments, or marches your opponent secretly ordered.
 
 4. Dynamic Maps, Terrain & Environmental Hazards
@@ -214,9 +216,9 @@ Behavior: Coastal Harbor Ports and low-lying coastal marshes connect via dotted 
 
 Effect: Open routes allow full marches across water/marshes; blockaded or flooded routes seal off heavy armies, allowing only light 1–2 troop scouting marches to slip through.
 
-Optional Advanced Modifier — Wilderness Fog (Saratoga Frontier):
+Wilderness Fog (Saratoga Frontier) — on by default since Dec 2026:
 
-Behavior: Toggleable in custom lobbies. Thickly forested inland territories obscure exact troop numbers from players who don't border them directly (displaying Low / Med / High icons instead of exact counts), rewarding border scouting.
+Behavior: On by default for every mode (Quick Play always; toggle in solo, pass & play and Friends rooms). Fog lifts for eliminated spectators and when the war ends. Thickly forested inland territories obscure exact troop numbers from players who don't border them directly (displaying Low / Med / High icons instead of exact counts), rewarding border scouting.
 
 13. Telegraphing & Forecasting Rules
 
@@ -234,7 +236,7 @@ Tactical Mind Games: Knowing a river freezes next turn lets players stage troops
 
 Matches end briskly through one of three selectable Victory Modes designed to minimize Free-for-All dogpiling and kingmaking:
 
-Landmark Dominion (Default for 4–6 Player FFA): Hold 3 out of 4 central Landmarks simultaneously at the end of a resolution phase—or hold the highest Control Point score at Round 14 (1 point per territory + 3 points per Landmark held). Because landmarks are concentrated in the center, leaders cannot turtle in a corner, and rivals must contest the center rather than endlessly dogpiling one player's backline.
+Landmark Dominion (Default for 4–6 Player FFA): Hold 3 out of 4 central Landmarks simultaneously at the end of a resolution phase—or hold the highest Control Point score at Round 14 (1 point per territory + 3 points per Landmark held). Because landmarks are concentrated in the center, leaders cannot turtle in a corner, and rivals must contest the center rather than endlessly dogpiling one player's backline. Dominion cannot be claimed before the end of Round 4 (`LANDMARK_DOMINION_EARLIEST_ROUND`): without that floor a commander who spawns beside lightly held landmarks can win in Round 1, before any rival has had a turn to respond (this happened on The Sound & Archipelago with four players).
 
 Conquest Threshold (Default for 2–3 Players): First player to control 65% of all playable territories (or eliminate all rivals) at the end of a resolution phase wins immediately, eliminating tedious "mop-up" rounds.
 
@@ -246,7 +248,7 @@ In a 4-to-6 player simultaneous game, silent coordination prevents frustrating c
 
 Tactical Map Pings (2 per Round): During the planning phase, players can drop non-binding map pings visible to all players—such as a Crossed Swords ("Target Here"), White Flag / Olive Branch ("Truce Border"), or Warning Eye ("Watch This Front")—creating tense Diplomacy-style mind games in 35 seconds.
 
-Anti-Kingmaking Rule: Eliminated or collapsing players cannot donate territories; if a player disconnects or abandons a match, a neutral defensive AI immediately takes over their remaining garrisons so neighbors cannot harvest free unguarded tiles.
+Anti-Kingmaking Rule: Eliminated or collapsing players cannot donate territories; if a player disconnects or abandons a match, a neutral defensive AI immediately takes over their remaining garrisons so neighbors cannot harvest free unguarded tiles. Exception for Async Friends tables, which have no clock: a dropped connection (a locked phone, a backgrounded browser) holds the seat for two minutes (`FRIENDS_RECONNECT_MS`) and the table waits; the AI steps in only if the commander is still away after that, or at once if they choose Leave.
 
 Underdog Supply Cache: If a player drops to 2 or fewer territories while another player holds 10+, the underdog receives a one-time +3 Militia Reinforcement drop to stage a desperate counterattack.
 
@@ -327,3 +329,11 @@ The Frozen Frontier: A wide 32-territory basin built for 6-player chaos.
 Randomized Weather & Landmark Seeds: Every match generates a shareable Hazard Seed that randomizes where initial blizzards form, which rivers freeze on which cycle, and which coastal sea lanes open first—preventing memorized openings while keeping map geography balanced.
 
 Custom Match Mutators: Just like Risk’s Blizzard toggle, custom lobbies let players toggle individual conditions on or off (Blizzards, Freezing Rivers, Shifting Blockades, Wilderness Fog, and Long Winter Escalation).
+
+Map pool revision (Dec 2026)
+
+The first eight grid-built boards are retired from the picker (still loadable for tests). The pool is now six painted maps, built by core-sim/maps/atlas.mjs from sketches in atlas-maps.mjs: The Crossing (2), Horseshoe Bay (2), Three Sisters (2-3), Iron Pass (2), Four Winds (2, 4) and Great Lake (2, 3, 6). Rivers are real water: territories on opposite banks only connect at a bridge, or everywhere along the river during a Deep Freeze. Each map is painted exactly symmetric, so seats are equal by construction.
+
+Landmark Dominion now needs more than half the landmarks on the map (never fewer than three), so maps with many landmarks are not won by sitting on the nearest three.
+
+Two columns that meet on a bridge no longer both take the river penalty; it cancelled out and let equal stacks "tie" with a survivor each.

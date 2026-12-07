@@ -1,17 +1,41 @@
 /**
- * Zero-dependency procedural soundscape via the Web Audio API.
- * Mute persists in localStorage under `wq-mute`.
- * Haptics are independent of the sound mute — see `haptics.ts`.
+ * Soundscape: recorded foley samples (Kenney, CC0, in public/sfx) played through
+ * the Web Audio API with a shared room reverb and a gentle limiter. Each cue picks
+ * a different take and nudges its pitch, so repeated taps never sound mechanical.
+ * Wind is synthesised because it has to swell and drift.
+ * Mute persists in localStorage under `wq-mute`. Haptics are separate (`haptics.ts`).
  */
 
-import { findBorder, type DispatchEvent, type MapGraph, type TerritoryId } from "@winter-quarters/core-sim";
+import { findBorder, type DispatchEvent, type MapGraph, type PlayerId, type TerritoryId } from "@winter-quarters/core-sim";
 import { pulse } from "./haptics";
 
 const MUTE_KEY = "wq-mute";
+const MASTER_LEVEL = 0.85;
+
+/** Sample families and how many takes each has in public/sfx (`name-0.mp3`, `name-1.mp3`, ...). */
+const BANK = {
+  tap: 5, // light wooden counter
+  place: 3, // wooden block set down
+  page: 3, // map page turning
+  cloth: 2, // a coat brushing past
+  seal: 1, // book shut: the dispatch is sealed
+  thud: 1, // heavy soft impact
+  dig: 1, // spade into frozen earth
+  step: 5, // boots in snow
+  crunch: 3, // gunfire crack
+  boom: 2, // cannon
+  ice: 2, // ice splitting
+  bell: 1, // signal bell
+} as const;
+type SampleName = keyof typeof BANK;
 
 let audioCtx: AudioContext | null = null;
 let masterGain: GainNode | null = null;
+let reverbIn: GainNode | null = null;
 let muted = readMute();
+const buffers = new Map<SampleName, AudioBuffer[]>();
+const lastTake = new Map<SampleName, number>();
+let loading: Promise<void> | null = null;
 
 function readMute(): boolean {
   try {
@@ -29,6 +53,23 @@ function writeMute(value: boolean): void {
   }
 }
 
+/** A short, dark, stereo room: a tent or a stone farmhouse, not a cathedral. */
+function roomImpulse(ac: AudioContext, seconds = 1.6): AudioBuffer {
+  const length = Math.floor(ac.sampleRate * seconds);
+  const ir = ac.createBuffer(2, length, ac.sampleRate);
+  for (let channel = 0; channel < 2; channel += 1) {
+    const data = ir.getChannelData(channel);
+    let smooth = 0;
+    for (let i = 0; i < length; i += 1) {
+      const t = i / length;
+      // One-pole low-pass on the noise darkens the tail.
+      smooth = smooth * 0.6 + (Math.random() * 2 - 1) * 0.4;
+      data[i] = smooth * Math.pow(1 - t, 3.2);
+    }
+  }
+  return ir;
+}
+
 function ensureCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!audioCtx) {
@@ -36,18 +77,73 @@ function ensureCtx(): AudioContext | null {
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
-    audioCtx = new AC();
-    masterGain = audioCtx.createGain();
-    masterGain.gain.value = muted ? 0 : 1;
-    masterGain.connect(audioCtx.destination);
+    const ac = new AC();
+    const limiter = ac.createDynamicsCompressor();
+    limiter.threshold.value = -14;
+    limiter.knee.value = 10;
+    limiter.ratio.value = 6;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.2;
+    limiter.connect(ac.destination);
+
+    masterGain = ac.createGain();
+    masterGain.gain.value = muted ? 0 : MASTER_LEVEL;
+    masterGain.connect(limiter);
+
+    const convolver = ac.createConvolver();
+    convolver.buffer = roomImpulse(ac);
+    const wet = ac.createGain();
+    wet.gain.value = 0.32;
+    reverbIn = ac.createGain();
+    reverbIn.connect(convolver);
+    convolver.connect(wet);
+    wet.connect(masterGain);
+    audioCtx = ac;
   }
   return audioCtx;
 }
 
-async function resume(): Promise<AudioContext | null> {
+function loadBank(ac: AudioContext): Promise<void> {
+  if (loading) return loading;
+  const base = `${import.meta.env.BASE_URL}sfx/`;
+  const jobs: Promise<void>[] = [];
+  for (const [name, takes] of Object.entries(BANK) as [SampleName, number][]) {
+    const slots: (AudioBuffer | undefined)[] = new Array(takes);
+    for (let i = 0; i < takes; i += 1) {
+      jobs.push(
+        fetch(`${base}${name}-${i}.mp3`)
+          .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(String(res.status)))))
+          .then((data) => ac.decodeAudioData(data))
+          .then((buffer) => {
+            slots[i] = buffer;
+            buffers.set(name, slots.filter((b): b is AudioBuffer => b !== undefined));
+          })
+          .catch(() => undefined),
+      );
+    }
+  }
+  loading = Promise.all(jobs).then(() => undefined);
+  return loading;
+}
+
+/** Browsers only allow audio after a gesture: wake the context and fetch the samples on the first one. */
+function prime(): void {
+  const ac = ensureCtx();
+  if (!ac) return;
+  if (ac.state === "suspended") void ac.resume();
+  void loadBank(ac);
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", prime, { once: true, capture: true });
+  window.addEventListener("keydown", prime, { once: true, capture: true });
+}
+
+function ready(): AudioContext | null {
+  if (muted) return null;
   const ac = ensureCtx();
   if (!ac) return null;
-  if (ac.state === "suspended") await ac.resume();
+  if (ac.state === "suspended") void ac.resume();
+  void loadBank(ac);
   return ac;
 }
 
@@ -58,7 +154,7 @@ export function isMuted(): boolean {
 export function setMuted(value: boolean): void {
   muted = value;
   writeMute(value);
-  if (masterGain) masterGain.gain.value = value ? 0 : 1;
+  if (masterGain) masterGain.gain.value = value ? 0 : MASTER_LEVEL;
 }
 
 export function toggleMute(): boolean {
@@ -66,315 +162,311 @@ export function toggleMute(): boolean {
   return muted;
 }
 
-function out(): GainNode | null {
-  ensureCtx();
-  return masterGain;
+interface Voice {
+  /** Peak level, 0 to 1. */
+  readonly gain?: number;
+  /** Playback rate; 1 is the recording's own pitch. */
+  readonly rate?: number;
+  /** Random spread applied to the rate (0.06 = up to 6% either way). */
+  readonly vary?: number;
+  /** Seconds from now. */
+  readonly delay?: number;
+  /** Send level into the room reverb. */
+  readonly room?: number;
+  /** Stereo position, -1 to 1. */
+  readonly pan?: number;
+  /** Low-pass cutoff in Hz, to push a sound into the distance. */
+  readonly muffle?: number;
 }
 
-function noiseBuffer(ac: AudioContext, seconds: number): AudioBuffer {
-  const length = Math.max(1, Math.floor(ac.sampleRate * seconds));
-  const buffer = ac.createBuffer(1, length, ac.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
-  return buffer;
+function pickTake(name: SampleName): AudioBuffer | null {
+  const takes = buffers.get(name);
+  if (!takes || takes.length === 0) return null;
+  if (takes.length === 1) return takes[0]!;
+  const last = lastTake.get(name) ?? -1;
+  let index = Math.floor(Math.random() * takes.length);
+  if (index === last) index = (index + 1) % takes.length;
+  lastTake.set(name, index);
+  return takes[index]!;
 }
 
-function playNoise(
-  ac: AudioContext,
-  opts: {
-    duration: number;
-    gain: number;
-    type?: BiquadFilterType;
-    frequency?: number;
-    Q?: number;
-    attack?: number;
-  },
-): void {
-  const dest = out();
-  if (!dest) return;
+function sample(ac: AudioContext, name: SampleName, voice: Voice = {}): void {
+  const buffer = pickTake(name);
+  if (!buffer || !masterGain) return;
   const src = ac.createBufferSource();
-  src.buffer = noiseBuffer(ac, Math.max(opts.duration, 0.05));
-  const filter = ac.createBiquadFilter();
-  filter.type = opts.type ?? "bandpass";
-  filter.frequency.value = opts.frequency ?? 1200;
-  filter.Q.value = opts.Q ?? 0.8;
-  const g = ac.createGain();
-  const now = ac.currentTime;
-  const attack = opts.attack ?? 0.005;
-  g.gain.setValueAtTime(0.0001, now);
-  g.gain.exponentialRampToValueAtTime(opts.gain, now + attack);
-  g.gain.exponentialRampToValueAtTime(0.0001, now + opts.duration);
-  src.connect(filter);
-  filter.connect(g);
-  g.connect(dest);
-  src.start(now);
-  src.stop(now + opts.duration + 0.02);
-}
+  src.buffer = buffer;
+  const vary = voice.vary ?? 0.05;
+  src.playbackRate.value = (voice.rate ?? 1) * (1 + (Math.random() * 2 - 1) * vary);
 
-function playTone(
-  ac: AudioContext,
-  opts: {
-    freq: number;
-    duration: number;
-    gain: number;
-    type?: OscillatorType;
-    slideTo?: number;
-    delay?: number;
-  },
-): void {
-  const dest = out();
-  if (!dest) return;
-  const osc = ac.createOscillator();
-  const g = ac.createGain();
-  const now = ac.currentTime + (opts.delay ?? 0);
-  osc.type = opts.type ?? "triangle";
-  osc.frequency.setValueAtTime(opts.freq, now);
-  if (opts.slideTo !== undefined) {
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.slideTo), now + opts.duration);
+  let node: AudioNode = src;
+  if (voice.muffle) {
+    const filter = ac.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = voice.muffle;
+    node.connect(filter);
+    node = filter;
   }
-  g.gain.setValueAtTime(0.0001, now);
-  g.gain.exponentialRampToValueAtTime(opts.gain, now + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.0001, now + opts.duration);
-  osc.connect(g);
-  g.connect(dest);
-  osc.start(now);
-  osc.stop(now + opts.duration + 0.02);
+  const g = ac.createGain();
+  g.gain.value = voice.gain ?? 0.6;
+  node.connect(g);
+  node = g;
+  if (voice.pan && ac.createStereoPanner) {
+    const panner = ac.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, voice.pan));
+    node.connect(panner);
+    node = panner;
+  }
+  node.connect(masterGain);
+  if (reverbIn && (voice.room ?? 0.25) > 0) {
+    const send = ac.createGain();
+    send.gain.value = voice.room ?? 0.25;
+    node.connect(send);
+    send.connect(reverbIn);
+  }
+  src.start(ac.currentTime + (voice.delay ?? 0));
 }
 
-function audible(): boolean {
-  return !muted;
-}
+const spread = () => Math.random() * 0.6 - 0.3;
 
-/** Crisp paper rustle — territory select / order sketch. */
-export function playPaperRustle(): void {
-  if (!audible()) return;
-  void resume().then((ac) => {
-    if (!ac || !audible()) return;
-    playNoise(ac, {
-      duration: 0.09,
-      gain: 0.045,
-      type: "bandpass",
-      frequency: 2800,
-      Q: 0.55,
-      attack: 0.002,
-    });
-    playNoise(ac, {
-      duration: 0.06,
-      gain: 0.025,
-      type: "highpass",
-      frequency: 4200,
-      Q: 0.4,
-      attack: 0.001,
-    });
-  });
-}
+// --- Planning --------------------------------------------------------------------
 
-/** Wooden block click — planning taps sit on the map like counters. */
-export function playWoodClick(): void {
-  if (!audible()) return;
-  void resume().then((ac) => {
-    if (!ac || !audible()) return;
-    playTone(ac, { freq: 210, duration: 0.045, gain: 0.04, type: "triangle", slideTo: 140 });
-    playNoise(ac, {
-      duration: 0.03,
-      gain: 0.02,
-      type: "bandpass",
-      frequency: 900,
-      Q: 1.4,
-      attack: 0.001,
-    });
-  });
-}
-
-/** Paper rustle plus a wooden click for a planning tap. */
+/** A wooden counter touched on the map table: selecting a territory. */
 export function playPlanningTap(): void {
-  playPaperRustle();
-  playWoodClick();
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "tap", { gain: 0.32, rate: 1.15, vary: 0.08, room: 0.12 });
 }
 
-/** Wax-seal thud on Lock In. Always vibrates, even while sound is muted. */
+/** Same tap, used for small interface confirmations. */
+export function playWoodClick(): void {
+  playPlanningTap();
+}
+
+/** A block of militia set down on a territory. */
+export function playMilitia(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "place", { gain: 0.5, rate: 1.05, vary: 0.07, room: 0.15 });
+}
+
+/** Drawing a march: the map page shifts under your hand. */
+export function playMarchDrawn(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "page", { gain: 0.35, rate: 1.1, vary: 0.06, room: 0.1 });
+}
+
+/** A march committed to the dispatch. */
+export function playMarchSet(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "place", { gain: 0.42, rate: 0.9, vary: 0.05, room: 0.15 });
+  sample(ac, "cloth", { gain: 0.18, rate: 1.1, delay: 0.03, room: 0.05 });
+}
+
+/** Ordering earthworks: a spade bites into frozen ground. */
+export function playEntrenchSet(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "dig", { gain: 0.5, rate: 1, vary: 0.06, room: 0.2 });
+}
+
+/** Lock In: the dispatch book shuts with a heavy thump. Always vibrates, even muted. */
 export function playSealStamp(): void {
   pulse("lockIn");
-  if (!audible()) return;
-  void resume().then((ac) => {
-    if (!ac || !audible()) return;
-    playTone(ac, { freq: 95, duration: 0.14, gain: 0.08, type: "sine", slideTo: 55 });
-    playNoise(ac, {
-      duration: 0.08,
-      gain: 0.05,
-      type: "lowpass",
-      frequency: 420,
-      Q: 0.7,
-    });
-  });
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "seal", { gain: 0.75, rate: 0.85, vary: 0.03, room: 0.35 });
+  sample(ac, "thud", { gain: 0.45, rate: 0.75, vary: 0.03, room: 0.2, delay: 0.01 });
 }
 
-/** Snare drum roll as march arrows launch. */
-export function playSnareRoll(): void {
-  if (!audible()) return;
-  void resume().then((ac) => {
-    if (!ac || !audible()) return;
-    const hits = 7;
-    for (let i = 0; i < hits; i += 1) {
-      const t = ac.currentTime + i * 0.045;
-      const dest = out();
-      if (!dest) return;
-      const src = ac.createBufferSource();
-      src.buffer = noiseBuffer(ac, 0.06);
-      const filter = ac.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.value = 1800 + i * 40;
-      filter.Q.value = 1.2;
-      const g = ac.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.055, t + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-      src.connect(filter);
-      filter.connect(g);
-      g.connect(dest);
-      src.start(t);
-      src.stop(t + 0.06);
-    }
-  });
-}
-
-/** Rhythmic marching steps as a column arrives. */
-export function playMarch(): void {
-  if (!audible()) return;
-  void resume().then((ac) => {
-    if (!ac || !audible()) return;
-    for (let i = 0; i < 4; i += 1) {
-      playTone(ac, {
-        freq: 140 - i * 8,
-        duration: 0.05,
-        gain: 0.035,
-        type: "square",
-        delay: i * 0.07,
-      });
-    }
-  });
-}
-
-/** Musket crackle + cannon volley on clashes / battles. Vibrates even while muted. */
-export function playCannon(): void {
-  pulse("majorBattle");
-  if (!audible()) return;
-  void resume().then((ac) => {
-    if (!ac || !audible()) return;
-    // Cannon boom
-    playTone(ac, { freq: 70, duration: 0.22, gain: 0.1, type: "sine", slideTo: 32 });
-    playNoise(ac, {
-      duration: 0.18,
-      gain: 0.07,
-      type: "lowpass",
-      frequency: 280,
-      Q: 0.6,
-    });
-    // Musket crackles
-    for (let i = 0; i < 3; i += 1) {
-      const t = ac.currentTime + 0.05 + i * 0.055;
-      const dest = out();
-      if (!dest) return;
-      const src = ac.createBufferSource();
-      src.buffer = noiseBuffer(ac, 0.04);
-      const filter = ac.createBiquadFilter();
-      filter.type = "highpass";
-      filter.frequency.value = 2500;
-      const g = ac.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.06, t + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
-      src.connect(filter);
-      filter.connect(g);
-      g.connect(dest);
-      src.start(t);
-      src.stop(t + 0.04);
-    }
-  });
-}
-
-/** Cracking ice — a column crossing a frozen river, or a deep freeze locking one. */
-export function playIceCrack(): void {
-  if (!audible()) return;
-  void resume().then((ac) => {
-    if (!ac || !audible()) return;
-    playTone(ac, { freq: 920, duration: 0.06, gain: 0.03, type: "triangle", slideTo: 1400 });
-    playNoise(ac, {
-      duration: 0.07,
-      gain: 0.03,
-      type: "bandpass",
-      frequency: 3200,
-      Q: 2.5,
-    });
-  });
-}
-
-/** Howling wind when a blizzard or Long Winter sweeps the board. */
-export function playBlizzard(): void {
-  if (!audible()) return;
-  void resume().then((ac) => {
-    if (!ac || !audible()) return;
-    const dest = out();
-    if (!dest) return;
-    const src = ac.createBufferSource();
-    src.buffer = noiseBuffer(ac, 0.9);
-    const filter = ac.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(420, ac.currentTime);
-    filter.frequency.linearRampToValueAtTime(780, ac.currentTime + 0.45);
-    filter.frequency.linearRampToValueAtTime(360, ac.currentTime + 0.85);
-    filter.Q.value = 0.7;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, ac.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.04, ac.currentTime + 0.12);
-    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.85);
-    // Soft howl tone under the wind
-    playTone(ac, { freq: 180, duration: 0.7, gain: 0.02, type: "sine", slideTo: 120 });
-    src.connect(filter);
-    filter.connect(g);
-    g.connect(dest);
-    src.start();
-    src.stop(ac.currentTime + 0.9);
-  });
-}
-
-/** Soft click when dropping a map ping. */
+/** A signal dropped on the map: a small bell. */
 export function playPingDrop(): void {
-  if (!audible()) return;
-  void resume().then((ac) => {
-    if (!ac || !audible()) return;
-    playTone(ac, { freq: 520, duration: 0.05, gain: 0.03, type: "triangle" });
-  });
-  playPlanningTap();
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "bell", { gain: 0.16, rate: 2.1, vary: 0.02, room: 0.4 });
+  sample(ac, "tap", { gain: 0.22, rate: 1.2, vary: 0.08, room: 0.1 });
+}
+
+/** A reaction from the table: a light double tap. */
+export function playEmote(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "tap", { gain: 0.24, rate: 1.6, vary: 0.05, room: 0.15 });
+  sample(ac, "tap", { gain: 0.18, rate: 1.9, vary: 0.05, room: 0.15, delay: 0.07 });
+}
+
+// --- Dispatch replay -------------------------------------------------------------
+
+/** A column of boots in the snow; bigger columns march longer. */
+function playColumn(ac: AudioContext, troops: number): void {
+  const steps = Math.min(7, 3 + Math.floor(troops / 3));
+  const pan = spread();
+  const level = Math.min(0.62, 0.32 + troops * 0.03);
+  for (let i = 0; i < steps; i += 1) {
+    sample(ac, "step", {
+      gain: level * (i === 0 || i === steps - 1 ? 0.8 : 1),
+      rate: i % 2 === 0 ? 1 : 0.92,
+      vary: 0.06,
+      delay: i * 0.15 + Math.random() * 0.02,
+      room: 0.18,
+      pan: pan + (i % 2 === 0 ? -0.06 : 0.06),
+    });
+    // A second rank a beat behind once the column is large.
+    if (troops >= 5 && i < steps - 1) {
+      sample(ac, "step", { gain: level * 0.55, rate: 0.85, vary: 0.08, delay: i * 0.15 + 0.075, room: 0.2, pan: pan * 0.8 });
+    }
+  }
+}
+
+/** Musket fire and, for larger fights, a cannon. Size is the number of troops lost. */
+function playBattle(ac: AudioContext, size: number): void {
+  pulse("majorBattle");
+  const pan = spread();
+  const shots = Math.min(6, 2 + Math.floor(size / 2));
+  for (let i = 0; i < shots; i += 1) {
+    sample(ac, "crunch", {
+      gain: 0.28 + Math.random() * 0.12,
+      rate: 1.9 + Math.random() * 0.5,
+      vary: 0,
+      delay: i * 0.07 + Math.random() * 0.05,
+      room: 0.45,
+      muffle: 5200,
+      pan: pan + (Math.random() - 0.5) * 0.5,
+    });
+  }
+  if (size >= 3) {
+    sample(ac, "boom", {
+      gain: Math.min(0.85, 0.45 + size * 0.04),
+      rate: 0.95,
+      vary: 0.06,
+      delay: 0.05,
+      room: 0.6,
+      muffle: 2400,
+      pan: pan * 0.5,
+    });
+  }
+}
+
+/** Howling wind that swells and fades: a blizzard or the Long Winter. */
+function playWind(ac: AudioContext, seconds = 2.6): void {
+  if (!masterGain) return;
+  const length = Math.floor(ac.sampleRate * seconds);
+  const noise = ac.createBuffer(2, length, ac.sampleRate);
+  for (let channel = 0; channel < 2; channel += 1) {
+    const data = noise.getChannelData(channel);
+    // Brown-ish noise: a softer roar than white noise.
+    let last = 0;
+    for (let i = 0; i < length; i += 1) {
+      last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04;
+      data[i] = last * 3.2;
+    }
+  }
+  const now = ac.currentTime;
+  const src = ac.createBufferSource();
+  src.buffer = noise;
+
+  // The howl: a resonant band that wanders up and down.
+  const howl = ac.createBiquadFilter();
+  howl.type = "bandpass";
+  howl.Q.value = 6;
+  howl.frequency.setValueAtTime(380, now);
+  howl.frequency.linearRampToValueAtTime(720, now + seconds * 0.35);
+  howl.frequency.linearRampToValueAtTime(520, now + seconds * 0.6);
+  howl.frequency.linearRampToValueAtTime(880, now + seconds * 0.8);
+  howl.frequency.linearRampToValueAtTime(420, now + seconds);
+  const howlGain = ac.createGain();
+  howlGain.gain.value = 0.9;
+
+  // The body: the low rush of air under it.
+  const body = ac.createBiquadFilter();
+  body.type = "lowpass";
+  body.frequency.value = 900;
+  const bodyGain = ac.createGain();
+  bodyGain.gain.value = 0.55;
+
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.0001, now);
+  env.gain.exponentialRampToValueAtTime(0.5, now + seconds * 0.3);
+  env.gain.linearRampToValueAtTime(0.38, now + seconds * 0.65);
+  env.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
+
+  src.connect(howl);
+  howl.connect(howlGain);
+  howlGain.connect(env);
+  src.connect(body);
+  body.connect(bodyGain);
+  bodyGain.connect(env);
+  env.connect(masterGain);
+  if (reverbIn) {
+    const send = ac.createGain();
+    send.gain.value = 0.5;
+    env.connect(send);
+    send.connect(reverbIn);
+  }
+  src.start(now);
+  src.stop(now + seconds + 0.05);
+}
+
+/** Ice splitting: a river freezing, or a column crossing it. */
+function playIce(ac: AudioContext, delay = 0): void {
+  sample(ac, "ice", { gain: 0.4, rate: 0.7, vary: 0.08, delay, room: 0.55, muffle: 6000 });
+  sample(ac, "ice", { gain: 0.22, rate: 0.5, vary: 0.08, delay: delay + 0.09, room: 0.6, muffle: 3500 });
 }
 
 export interface DispatchCueContext {
   readonly map: MapGraph;
   /** Territories the viewing commander holds when the replay plays. */
   readonly ownedTerritoryIds: readonly TerritoryId[];
+  /** The viewing commander, if any, for capture and loss stings. */
+  readonly you?: PlayerId | string | null;
 }
 
 /**
- * Dispatch timeline cues. Snare and boots on marches, ice only when that
- * march crosses a frozen river, cannon on clashes and battles, wind when a
- * blizzard or Long Winter is active. A blizzard that covers one of your
- * territories also vibrates.
+ * Dispatch timeline cues: boots for marches (with ice on a frozen river), spades for
+ * earthworks, militia blocks for reinforcements, musket and cannon fire scaled to the
+ * fight, wind for blizzards. Winning or losing ground of your own adds a bell or a thud.
  */
 export function playDispatchEvent(event: DispatchEvent, ctx: DispatchCueContext): void {
+  const ac = ready();
   switch (event.type) {
-    case "EVENT_ENTRENCH":
     case "EVENT_REINFORCE":
-      playPlanningTap();
+      if (ac) sample(ac, "place", { gain: 0.38, rate: 1, vary: 0.08, room: 0.2, pan: spread() });
       break;
-    case "EVENT_BORDER_CLASH":
-    case "EVENT_BATTLE_RESULT":
-      playCannon();
+    case "EVENT_ENTRENCH":
+      if (ac) {
+        const pan = spread();
+        sample(ac, "dig", { gain: 0.42, rate: 0.95, vary: 0.06, room: 0.25, pan });
+        sample(ac, "dig", { gain: 0.32, rate: 0.85, vary: 0.06, room: 0.25, pan, delay: 0.24 });
+      }
       break;
     case "EVENT_MARCH_ARRIVE": {
-      playSnareRoll();
-      playMarch();
+      if (!ac) break;
+      playColumn(ac, event.troopCount);
       const border = findBorder(ctx.map, event.fromId, event.toId);
-      if (border?.borderType === "frozen_river") playIceCrack();
+      if (border?.borderType === "frozen_river") playIce(ac, 0.2);
+      break;
+    }
+    case "EVENT_BORDER_CLASH":
+      if (ac) playBattle(ac, event.sideA.losses + event.sideB.losses);
+      else pulse("majorBattle");
+      break;
+    case "EVENT_BATTLE_RESULT": {
+      if (!ac) {
+        pulse("majorBattle");
+        break;
+      }
+      const lost = event.sides.reduce((sum, side) => sum + side.losses, 0);
+      playBattle(ac, lost);
+      const you: string | null = ctx.you ?? null;
+      if (you !== null) {
+        const defendedByYou = event.sides.some((side) => side.fromTerritoryId === null && side.playerId === you);
+        if (event.ownerId === you && !defendedByYou) {
+          sample(ac, "bell", { gain: 0.24, rate: 1.5, vary: 0, delay: 0.55, room: 0.5 });
+        } else if (defendedByYou && event.ownerId !== you) {
+          sample(ac, "bell", { gain: 0.2, rate: 0.75, vary: 0, delay: 0.55, room: 0.6, muffle: 2500 });
+        }
+      }
       break;
     }
     case "EVENT_WEATHER_SHIFT": {
@@ -382,14 +474,12 @@ export function playDispatchEvent(event: DispatchEvent, ctx: DispatchCueContext)
         (hazard) => hazard.kind === "blizzard" || hazard.kind === "long_winter",
       );
       if (freezes.length > 0) {
-        playBlizzard();
+        if (ac) playWind(ac);
         const owned = new Set(ctx.ownedTerritoryIds);
-        const hitsYou = freezes.some((hazard) =>
-          hazard.territoryIds.some((id) => owned.has(id)),
-        );
+        const hitsYou = freezes.some((hazard) => hazard.territoryIds.some((id) => owned.has(id)));
         if (hitsYou) pulse("blizzardFreeze");
       }
-      if (event.activeHazards.some((hazard) => hazard.kind === "deep_freeze")) playIceCrack();
+      if (ac && event.activeHazards.some((hazard) => hazard.kind === "deep_freeze")) playIce(ac, 0.3);
       break;
     }
     default:

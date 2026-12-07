@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { CuratedMapId } from "@winter-quarters/core-sim";
+import type { CuratedMapId, Emote, PlayerId } from "@winter-quarters/core-sim";
 import {
   gameServerWs,
   parseServerMessage,
@@ -7,7 +7,7 @@ import {
   type PlayerView,
   type ServerMessage,
 } from "./messages.js";
-import { clearSeatToken, loadSeatToken, saveSeatToken } from "./seatStore.js";
+import { clearSeatToken, loadSeatCode, loadSeatToken, saveSeatToken } from "./seatStore.js";
 
 export interface TableModel {
   readonly view: PlayerView;
@@ -15,6 +15,15 @@ export interface TableModel {
   readonly replayEvents: PlayerView["events"];
   readonly queuedPlanning: PlayerView | null;
   readonly replayDone: boolean;
+  /** The most recent round's dispatch, kept for the log and for "watch again". */
+  readonly lastRound: LastRound | null;
+}
+
+export interface LastRound {
+  readonly events: PlayerView["events"];
+  /** The table as this seat saw it while planning that round (null after a rejoin). */
+  readonly before: PlayerView | null;
+  readonly round: number;
 }
 
 export interface OnlineSnapshot {
@@ -32,7 +41,18 @@ export interface OnlineSnapshot {
   } | null;
   readonly code: string | null;
   readonly table: TableModel | null;
+  /** Recent emotes from the table, newest last. `seenAt` is this device's clock. */
+  readonly emotes: readonly EmoteFlash[];
 }
+
+export interface EmoteFlash {
+  readonly id: number;
+  readonly playerId: PlayerId;
+  readonly emote: Emote;
+  readonly seenAt: number;
+}
+
+let emoteSerial = 0;
 
 const INITIAL: OnlineSnapshot = {
   phase: "off",
@@ -44,6 +64,7 @@ const INITIAL: OnlineSnapshot = {
   room: null,
   code: null,
   table: null,
+  emotes: [],
 };
 
 let snapshot: OnlineSnapshot = INITIAL;
@@ -84,6 +105,11 @@ class GameConnection {
     this.reopen();
   }
 
+  /** Fire-and-forget frames that don't need replaying after a reconnect. */
+  say(message: ClientMessage): void {
+    this.transmit(message);
+  }
+
   lock(orders: unknown): void {
     const message: ClientMessage = { type: "lock_orders", orders };
     this.pendingLock = message;
@@ -108,6 +134,9 @@ class GameConnection {
     this.pendingLock = null;
     clearSeatToken();
     if (this.retry) clearTimeout(this.retry);
+    // Tell the table this is deliberate, so the AI takes over now instead of everyone
+    // waiting out the reconnect window. Queued frames are flushed before the close.
+    this.transmit({ type: "leave" });
     const ws = this.ws;
     this.ws = null;
     ws?.close();
@@ -202,6 +231,7 @@ export function bootOnline(): void {
     phase: "connecting",
     link: "connecting",
     resuming: true,
+    code: loadSeatCode(),
     statusLine: "Rejoining your table…",
   });
   connection.resume(token);
@@ -252,6 +282,16 @@ export function leaveOnline(): void {
   connection.leave();
 }
 
+/** Flash a quick reaction to everyone at the table. */
+export function sendEmote(emote: Emote): void {
+  connection.say({ type: "emote", emote });
+}
+
+/** After the war: ask to play again with the same table. */
+export function requestRematch(): void {
+  connection.say({ type: "rematch" });
+}
+
 export function lockOnlineOrders(orders: unknown): void {
   connection.lock(orders);
 }
@@ -276,6 +316,7 @@ export function finishOnlineReplay(): void {
         replayEvents: [],
         queuedPlanning: null,
         replayDone: false,
+        lastRound: table.lastRound,
       },
     });
     return;
@@ -304,6 +345,16 @@ function accept(message: ServerMessage, remember: (token: string) => void): void
     emit({ ...snapshot, error: message.message });
     return;
   }
+  if (message.type === "emote") {
+    const flash: EmoteFlash = {
+      id: (emoteSerial += 1),
+      playerId: message.playerId,
+      emote: message.emote,
+      seenAt: Date.now(),
+    };
+    emit({ ...snapshot, emotes: [...snapshot.emotes.slice(-11), flash] });
+    return;
+  }
   if (message.type === "queued") {
     emit({
       ...snapshot,
@@ -330,7 +381,7 @@ function accept(message: ServerMessage, remember: (token: string) => void): void
     return;
   }
   remember(message.token);
-  saveSeatToken(message.token);
+  saveSeatToken(message.token, snapshot.code);
   if (message.yourOrders) connection.settleLock();
   emit({ ...snapshot, ...reduceTable(snapshot, message), error: null, resuming: false });
 }
@@ -340,6 +391,25 @@ function reduceTable(
   view: PlayerView,
 ): Pick<OnlineSnapshot, "phase" | "table" | "statusLine" | "code" | "queued" | "room"> {
   const code = current.code;
+  const sameMatch = current.table && current.table.view.matchId === view.matchId ? current.table : null;
+  const lastRound = sameMatch?.lastRound ?? null;
+  // Once this device knows the war is over, later views of the same table only carry news
+  // (rematch votes, someone leaving). Keep whatever is on screen, whether that is the final
+  // replay still playing or the result, instead of replaying or cutting the replay short.
+  if (sameMatch && sameMatch.view.winnerId !== null && view.winnerId !== null) {
+    return {
+      phase: "table",
+      code,
+      queued: null,
+      room: current.room,
+      statusLine: "Campaign decided",
+      table: {
+        ...sameMatch,
+        view: { ...view, events: sameMatch.view.events },
+        queuedPlanning: sameMatch.queuedPlanning ? view : null,
+      },
+    };
+  }
   if (view.winnerId !== null && view.phase !== "dispatch") {
     return {
       phase: "table",
@@ -353,6 +423,7 @@ function reduceTable(
         replayEvents: view.events,
         queuedPlanning: null,
         replayDone: true,
+        lastRound,
       },
     };
   }
@@ -386,6 +457,15 @@ function reduceTable(
         replayEvents: view.events,
         queuedPlanning: null,
         replayDone: false,
+        lastRound: {
+          events: view.events,
+          // The planning view this seat held is the board the round was fought on.
+          before:
+            sameMatch && sameMatch.view.phase === "planning" && sameMatch.view.roundNumber < view.roundNumber
+              ? sameMatch.view
+              : null,
+          round: Math.max(1, view.roundNumber - 1),
+        },
       },
     };
   }
@@ -412,6 +492,7 @@ function reduceTable(
       replayEvents: [],
       queuedPlanning: null,
       replayDone: false,
+      lastRound,
     },
   };
 }

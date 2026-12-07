@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { GRACE_MS, QUICK_PLAY_MS } from "./constants.js";
+import type { AuthoritativeMatch } from "./match.js";
 import type { PlayerView, ServerMessage } from "./protocol.js";
 import { startGameServer, type RunningServer } from "./server.js";
 import { serveClient } from "./static.js";
@@ -40,7 +41,7 @@ describe("multiplayer server", () => {
 
   it("hides locked orders until both players lock in, then broadcasts dispatch", async () => {
     const server = await listen();
-    const created = await postRoom(server, { mapId: "twin-rivers", playerCount: 2 });
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
     expect(created.code).toHaveLength(4);
 
     const listing = await fetch(`${server.url}/rooms/${created.code}`).then((res) => res.json() as Promise<Record<string, unknown>>);
@@ -105,7 +106,7 @@ describe("multiplayer server", () => {
   it("scrubs non-adjacent troop counts to Low/Med/High when Wilderness Fog is on", async () => {
     const server = await listen();
     const created = await postRoom(server, {
-      mapId: "twin-rivers",
+      mapId: "the-crossing",
       playerCount: 2,
       mutators: { wildernessFog: true },
     });
@@ -115,7 +116,7 @@ describe("multiplayer server", () => {
     const view = await a.state();
     expect(view.mutators.wildernessFog).toBe(true);
 
-    const map = loadCuratedMap("twin-rivers");
+    const map = loadCuratedMap("the-crossing");
     const owned = new Set(
       view.territories.filter((territory) => territory.ownerId === view.you).map((territory) => territory.territoryId),
     );
@@ -151,9 +152,9 @@ describe("multiplayer server", () => {
     expect(otherFar?.fog).toBeNull();
   });
 
-  it("hands a disconnected seat to the defensive AI and still resolves the round", async () => {
-    const server = await listen();
-    const created = await postRoom(server, { mapId: "twin-rivers", playerCount: 2 });
+  it("holds a dropped Friends seat, then hands it to the defensive AI and resolves the round", async () => {
+    const server = await listen({ reconnectMs: 1_000 });
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
     const [a, b] = await Promise.all([connect(server), connect(server)]);
     a.send({ type: "join_room", code: created.code });
     b.send({ type: "join_room", code: created.code });
@@ -161,12 +162,12 @@ describe("multiplayer server", () => {
     const viewB = await b.state();
     b.ws.close();
 
-    const taken = (await a.message(
+    // The seat is marked away but stays the commander's own while the window is open.
+    const held = (await a.message(
       (message) =>
-        message.type === "state" &&
-        message.seats.some((seat) => seat.playerId === viewB.you && seat.controlledBy === "bot" && !seat.connected),
+        message.type === "state" && message.seats.some((seat) => seat.playerId === viewB.you && !seat.connected),
     )) as PlayerView;
-    expect(taken.seats.find((seat) => seat.playerId === viewB.you)?.controlledBy).toBe("bot");
+    expect(held.seats.find((seat) => seat.playerId === viewB.you)?.controlledBy).toBe("human");
 
     const mine = viewA.territories.find((territory) => territory.ownerId === viewA.you);
     a.send({
@@ -179,7 +180,15 @@ describe("multiplayer server", () => {
         mapPings: [],
       },
     });
+    // The table waits for the missing commander instead of playing their turn for them.
+    const sealed = (await a.message((message) => message.type === "state" && message.yourOrders !== null)) as PlayerView;
+    expect(sealed.events).toEqual([]);
+    expect(sealed.roundNumber).toBe(viewA.roundNumber);
+    server.tick(500);
+
+    server.tick(1_001);
     const dispatch = (await a.message((message) => message.type === "state" && message.events.length > 0)) as PlayerView;
+    expect(dispatch.seats.find((seat) => seat.playerId === viewB.you)?.controlledBy).toBe("bot");
     expect(
       dispatch.events.some((event) => event.type === "EVENT_REINFORCE" && event.playerId === viewB.you),
     ).toBe(true);
@@ -188,7 +197,7 @@ describe("multiplayer server", () => {
 
   it("syncs the full table when a disconnected player resumes with their token", async () => {
     const server = await listen();
-    const created = await postRoom(server, { mapId: "twin-rivers", playerCount: 2 });
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
     const [a, b] = await Promise.all([connect(server), connect(server)]);
     a.send({ type: "join_room", code: created.code });
     b.send({ type: "join_room", code: created.code });
@@ -197,8 +206,7 @@ describe("multiplayer server", () => {
     b.ws.close();
     await a.message(
       (message) =>
-        message.type === "state" &&
-        message.seats.some((seat) => seat.playerId === viewB.you && seat.controlledBy === "bot"),
+        message.type === "state" && message.seats.some((seat) => seat.playerId === viewB.you && !seat.connected),
     );
 
     const resumed = await connect(server);
@@ -219,11 +227,81 @@ describe("multiplayer server", () => {
     expect(seen.yourOrders).toBeNull();
   });
 
+  it("hands the seat over at once when a commander leaves on purpose", async () => {
+    const server = await listen();
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    await a.state();
+    const viewB = await b.state();
+    b.send({ type: "leave" });
+
+    const taken = (await a.message(
+      (message) =>
+        message.type === "state" &&
+        message.seats.some((seat) => seat.playerId === viewB.you && seat.controlledBy === "bot" && !seat.connected),
+    )) as PlayerView;
+    expect(taken.seats.find((seat) => seat.playerId === viewB.you)?.controlledBy).toBe("bot");
+  });
+
+  it("relays emotes to the whole table, with a cooldown", async () => {
+    const server = await listen();
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    const viewA = await a.state();
+    await b.state();
+    a.send({ type: "emote", emote: "salute" });
+    a.send({ type: "emote", emote: "laugh" });
+    const got = (await b.message((message) => message.type === "emote")) as Extract<ServerMessage, { type: "emote" }>;
+    expect(got.playerId).toBe(viewA.you);
+    expect(got.emote).toBe("salute");
+    await a.message((message) => message.type === "emote");
+    a.send({ type: "emote", emote: "not-a-thing" });
+    expect(await a.message((message) => message.type === "error")).toMatchObject({ message: "unknown emote" });
+    // The second emote fell inside the cooldown and was dropped.
+    expect(b.messages.filter((message) => message.type === "emote")).toHaveLength(1);
+  });
+
+  it("deals a fresh war to the same table when everyone asks for a rematch", async () => {
+    const dealt: AuthoritativeMatch[] = [];
+    const server = await listen({ onMatch: (match) => dealt.push(match) });
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    const first = await a.state();
+    await b.state();
+    const old = dealt[0]!;
+    old.state = { ...old.state, winnerId: first.you };
+    old.publish("planning");
+    const over = await a.message((message) => message.type === "state" && message.winnerId !== null);
+    expect((over as PlayerView).recap).not.toBeNull();
+
+    a.send({ type: "rematch" });
+    const voted = (await b.message(
+      (message) => message.type === "state" && message.rematchVotes.length === 1,
+    )) as PlayerView;
+    expect(voted.rematchVotes).toEqual([first.you]);
+    b.send({ type: "rematch" });
+
+    const fresh = (await a.message(
+      (message) => message.type === "state" && message.matchId !== first.matchId,
+    )) as PlayerView;
+    expect(fresh.roundNumber).toBe(1);
+    expect(fresh.winnerId).toBeNull();
+    expect(fresh.token).not.toBe(first.token);
+    expect(fresh.seats.every((seat) => seat.controlledBy === "human")).toBe(true);
+    expect(dealt).toHaveLength(2);
+  });
+
   it("accepts a Quick Play lock during the grace buffer and rejects one after it", async () => {
     const server = await listen({ now: 0, quickPlayMs: 1_000, graceMs: 200, quickPlayPlayers: 2 });
     const [a, b] = await Promise.all([connect(server), connect(server)]);
-    a.send({ type: "quick_play", mapId: "twin-rivers" });
-    b.send({ type: "quick_play", mapId: "twin-rivers" });
+    a.send({ type: "quick_play", mapId: "the-crossing" });
+    b.send({ type: "quick_play", mapId: "the-crossing" });
     const viewA = await a.state();
     const viewB = await b.state();
     expect(viewA.deadline).toBe(1_000);
@@ -257,8 +335,8 @@ describe("multiplayer server", () => {
 
     const late = await listen({ now: 0, quickPlayMs: 1_000, graceMs: 200, quickPlayPlayers: 2 });
     const [c, d] = await Promise.all([connect(late), connect(late)]);
-    c.send({ type: "quick_play", mapId: "hudson-narrows" });
-    d.send({ type: "quick_play", mapId: "hudson-narrows" });
+    c.send({ type: "quick_play", mapId: "iron-pass" });
+    d.send({ type: "quick_play", mapId: "iron-pass" });
     const lateView = await c.state();
     await d.state();
     late.tick(1_201);

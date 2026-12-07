@@ -7,14 +7,18 @@ export const QUICK_PLAY_MS = 35_000;
  */
 export const GRACE_MS = 2_000;
 
+/**
+ * How long an Async Friends table holds a seat for a commander whose connection dropped
+ * before the defensive AI steps in. Phones drop the socket whenever the screen locks or
+ * the browser goes to the background; nobody should lose a turn to that.
+ */
+export const FRIENDS_RECONNECT_MS = 120_000;
+
 /** Async Friends invite codes are four unambiguous characters. */
 export const ROOM_CODE_LENGTH = 4;
 
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-/**
- * Wilderness Fog bands. Exact counts stay on your tiles and anything you border.
- * 1–3 Low, 4–7 Med, 8+ High. A starting stack of 6 reads as Med.
- */
-export const FOG_LOW_MAX = 3;
-export const FOG_MED_MAX = 7;
+
+/** Minimum gap between one seat's emotes. */
+export const EMOTE_COOLDOWN_MS = 1_200;

@@ -1,7 +1,9 @@
 import type {
   CuratedMapId,
   DispatchEvent,
+  Emote,
   Hazard,
+  MatchRecap,
   MapPingKind,
   Mutators,
   PlayerId,
@@ -56,6 +58,10 @@ export interface PlayerView {
   readonly forecastHazards: readonly Hazard[];
   readonly winnerId: PlayerId | null;
   readonly events: readonly DispatchEvent[];
+  /** The end-of-war recap, once the war is decided. Older servers omit it. */
+  readonly recap?: MatchRecap | null;
+  /** Seats that have asked for a rematch after the war. */
+  readonly rematchVotes?: readonly PlayerId[];
 }
 
 export type ClientMessage =
@@ -69,7 +75,11 @@ export type ClientMessage =
     }
   | { readonly type: "join_room"; readonly code: string }
   | { readonly type: "lock_orders"; readonly orders: unknown }
-  | { readonly type: "resume"; readonly token: string };
+  | { readonly type: "resume"; readonly token: string }
+  /** Give the seat up on purpose. A dropped socket is not a leave. */
+  | { readonly type: "leave" }
+  | { readonly type: "emote"; readonly emote: Emote }
+  | { readonly type: "rematch" };
 
 export type ServerMessage =
   | PlayerView
@@ -81,9 +91,10 @@ export type ServerMessage =
       readonly playerCount: number;
       readonly seated: number;
     }
+  | { readonly type: "emote"; readonly playerId: PlayerId; readonly emote: Emote; readonly at: number }
   | { readonly type: "error"; readonly message: string };
 
-const SERVER_TYPES = new Set(["state", "queued", "room", "error"]);
+const SERVER_TYPES = new Set(["state", "queued", "room", "emote", "error"]);
 
 export function parseServerMessage(raw: unknown): ServerMessage | null {
   if (typeof raw !== "object" || raw === null) return null;

@@ -92,7 +92,6 @@ export function parseTurnOrderPayload(
     record["tacticalOrders"],
     ctx,
     context,
-    reinforcements ?? [],
   );
   const mapPings = parsePings(record["mapPings"], ctx, context.map);
 
@@ -148,7 +147,6 @@ function parseTacticalOrders(
   value: unknown,
   ctx: Ctx,
   context: TurnOrderSchemaContext,
-  reinforcements: readonly ReinforcementPlacement[],
 ): readonly TacticalOrder[] | undefined {
   const items = readArray(value, "$.tacticalOrders", ctx);
   if (items === undefined) return undefined;
@@ -156,7 +154,6 @@ function parseTacticalOrders(
   if (items.length > cap) {
     fail(ctx, "$.tacticalOrders", `at most ${cap} tactical orders`);
   }
-  const reinforced = new Set(reinforcements.map((placement) => placement.territoryId as string));
   const acted = new Set<string>();
   const orders: TacticalOrder[] = [];
   for (let index = 0; index < items.length; index += 1) {
@@ -165,9 +162,6 @@ function parseTacticalOrders(
     const actor = order.type === "march" ? order.fromId : order.territoryId;
     if (acted.has(actor)) fail(ctx, `$.tacticalOrders[${index}]`, "territory already ordered");
     acted.add(actor);
-    if (order.type === "march" && reinforced.has(order.fromId)) {
-      fail(ctx, `$.tacticalOrders[${index}]`, "reinforced territory cannot march");
-    }
     orders.push(order);
   }
   return orders;

@@ -1,0 +1,631 @@
+import type {
+  DispatchEvent,
+  Emote,
+  MapGraph,
+  MapPing,
+  MatchRecap,
+  MatchState,
+  PlayerId,
+  TerritoryId,
+  TurnOrderPayload,
+} from "@winter-quarters/core-sim";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  computeStandings,
+  playerFaction,
+  roundInfo,
+  victoryGoal,
+  weatherReport,
+  type FogBand,
+} from "../game/describe";
+import { isMuted, playSealStamp, playWoodClick, toggleMute } from "../game/feedback";
+import { pulse } from "../game/haptics";
+import type { OrderDraft } from "../game/orderDraft";
+import { boardAt, entrenchedSoFar, eventTerritories, type Board } from "../game/replayBoard";
+import { usePlanning } from "../game/usePlanning";
+import { useReplay } from "../game/useReplay";
+import { MapView, type DraftArrow, type MapViewHandle, type TargetKind } from "../map/MapView";
+import { FACTION_THEMES } from "../theme/factions";
+import { FieldGuide, hasSeenTutorial, markTutorialSeen, type GuideTab } from "./FieldGuide";
+import { Icon } from "./icons";
+import { ReplayPanel, StatusPanel, TurnClock, VictoryPanel, type RematchState } from "./MatchPanels";
+import { EmoteBar, EmoteFeed, type EmoteFlashView } from "./Emotes";
+import { PlanningDock } from "./PlanningDock";
+import { GoalLine, StandingsStrip, StandingsTable, type SeatStatus } from "./Scoreboard";
+import { Confirm, Sheet } from "./Sheet";
+import { ToastStack, useToasts } from "./Toasts";
+import { useLayout } from "./useLayout";
+import { WeatherChips } from "./Weather";
+
+/**
+ * What the table is doing right now:
+ *  - planning: this commander is giving orders
+ *  - sealed:   their orders are in; waiting on the others (online)
+ *  - replay:   the round is being played back
+ *  - holding:  between rounds, waiting for the server
+ *  - spectate: knocked out, watching the rest of the war
+ *  - victory:  it is over
+ *  - curtain:  hidden behind the pass-and-play curtain
+ */
+export type MatchMode = "planning" | "sealed" | "replay" | "holding" | "spectate" | "victory" | "curtain";
+
+export interface RoundRecord {
+  readonly events: readonly DispatchEvent[];
+  /** The board the round was planned on (null if this device never saw it). */
+  readonly before: Board | null;
+  readonly round: number;
+}
+
+export interface MatchScreenProps {
+  readonly map: MapGraph;
+  readonly state: MatchState;
+  readonly fogBands?: Readonly<Record<string, FogBand>>;
+  /** The commander this screen belongs to. */
+  readonly you: PlayerId | null;
+  readonly mode: MatchMode;
+  /** Changes whenever a new commander, or a new round, starts planning. */
+  readonly turnKey: string;
+
+  readonly draft: OrderDraft;
+  readonly setDraft: (draft: OrderDraft) => void;
+  readonly orderCap: number;
+  readonly lockBlocker: string | null;
+  readonly lockLabel: string;
+  readonly onLock: () => void;
+  readonly signalsEnabled: boolean;
+  /** Signals other commanders have already made public. */
+  readonly publicPings?: readonly MapPing[];
+  /** This commander's sealed orders, drawn on the map while waiting. */
+  readonly sealedOrders?: TurnOrderPayload | null;
+
+  /** The round being replayed while `mode` is "replay", and afterwards for "watch again". */
+  readonly lastRound: RoundRecord | null;
+  readonly onReplayDone: () => void;
+
+  /** Shown under the map name, e.g. a room code. */
+  readonly subtitle?: string | null;
+  readonly seatStatus?: ReadonlyMap<PlayerId, SeatStatus>;
+  readonly clock?: { readonly deadline: number | null; readonly graceUntil: number | null } | null;
+  /** The connection dropped and is being re-established. */
+  readonly offline?: boolean;
+  /** A message from the rules engine or the server, shown as a toast. */
+  readonly notice?: string | null;
+  /** Several people share this device (pass and play). */
+  readonly shared: boolean;
+  /** Offered while spectating a local match: play the next round out. */
+  readonly onSpectateNext?: () => void;
+  readonly leave: {
+    readonly title: string;
+    readonly body: string;
+    readonly confirmLabel: string;
+    readonly exitLabel: string;
+    readonly onLeave: () => void;
+  };
+  readonly onPlayAgain?: () => void;
+  /** The end-of-war recap, shown on the result screen. */
+  readonly recap?: MatchRecap | null;
+  /** Online rematch vote, offered on the result screen instead of `onPlayAgain`. */
+  readonly rematch?: RematchState;
+  /** Online tables: quick reactions to flash at everyone. */
+  readonly emotes?: { readonly flashes: readonly EmoteFlashView[]; readonly send: (emote: Emote) => void };
+  /** Open the rules the first time someone plays. */
+  readonly teach?: boolean;
+}
+
+const NO_PINGS: readonly MapPing[] = [];
+const NO_ARROWS: readonly DraftArrow[] = [];
+
+export function MatchScreen(props: MatchScreenProps) {
+  const { map, state, you, mode } = props;
+  const layout = useLayout();
+  const toaster = useToasts();
+  const mapRef = useRef<MapViewHandle>(null);
+  const [guide, setGuide] = useState<GuideTab | null>(() => (props.teach && !hasSeenTutorial() ? "rules" : null));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [muted, setMuted] = useState(isMuted);
+  const [rewatch, setRewatch] = useState(false);
+
+  const closeGuide = () => {
+    markTutorialSeen();
+    setGuide(null);
+  };
+
+  // --- Replay ----------------------------------------------------------------------------
+  const replaying = mode === "replay" || rewatch;
+  const record = replaying ? props.lastRound : null;
+  const onReplayDone = props.onReplayDone;
+  const owned = useMemo(
+    () => state.territories.filter((t) => t.ownerId === you).map((t) => t.territoryId),
+    [state.territories, you],
+  );
+  const playback = useReplay({
+    events: record ? record.events : null,
+    map,
+    ownedTerritoryIds: owned,
+    you,
+    onDone: () => {
+      if (rewatch) setRewatch(false);
+      else onReplayDone();
+    },
+  });
+  // A real replay supersedes a "watch again" that was still running.
+  if (rewatch && mode !== "planning" && mode !== "sealed" && mode !== "spectate" && mode !== "victory") {
+    setRewatch(false);
+  }
+  const skipReplay = () => {
+    if (rewatch) setRewatch(false);
+    else onReplayDone();
+  };
+
+  const board: Board = useMemo(() => {
+    const after: Board = { state, fogBands: props.fogBands };
+    if (!record || !record.before) return after;
+    return boardAt(record.before, after, record.events, playback?.committed ?? 0);
+  }, [state, props.fogBands, record, playback?.committed]);
+
+  // --- Planning --------------------------------------------------------------------------
+  const planningLive = mode === "planning" && !rewatch;
+  const planning = usePlanning({
+    active: planningLive,
+    map,
+    state,
+    you,
+    draft: props.draft,
+    setDraft: props.setDraft,
+    orderCap: props.orderCap,
+    fogBands: props.fogBands,
+    turnKey: props.turnKey,
+    notify: toaster.notify,
+  });
+
+  const notice = props.notice;
+  const notify = toaster.notify;
+  useEffect(() => {
+    if (notice) notify(notice, "error");
+  }, [notice, notify]);
+
+  // --- What the map shows ----------------------------------------------------------------
+  const sealed = mode === "sealed" ? (props.sealedOrders ?? null) : null;
+  const replayTargets = useMemo(() => {
+    const lit = new Map<TerritoryId, TargetKind>();
+    if (playback?.event) for (const id of eventTerritories(playback.event)) lit.set(id, "replay");
+    return lit;
+  }, [playback?.event]);
+
+  const sealedArrows = useMemo((): readonly DraftArrow[] => {
+    if (!sealed) return NO_ARROWS;
+    return sealed.tacticalOrders.flatMap((order) =>
+      order.type === "march"
+        ? [{ fromId: order.fromId, toId: order.toId, troopCount: order.troopCount, previewLabel: `${order.troopCount}`, committed: true }]
+        : [],
+    );
+  }, [sealed]);
+  const sealedMilitia = useMemo(
+    () => new Map((sealed?.reinforcements ?? []).map((r) => [r.territoryId, r.troopCount] as const)),
+    [sealed],
+  );
+  const sealedEntrench = useMemo(() => {
+    const ids = new Set<TerritoryId>();
+    for (const order of sealed?.tacticalOrders ?? []) if (order.type === "entrench") ids.add(order.territoryId);
+    return ids;
+  }, [sealed]);
+  const replayEntrench = useMemo(
+    () => (record ? entrenchedSoFar(record.events, playback?.committed ?? 0) : new Set<TerritoryId>()),
+    [record, playback?.committed],
+  );
+
+  const publicPings = props.publicPings ?? NO_PINGS;
+  const draftPings = props.draft.mapPings;
+  const mapPings = useMemo((): readonly MapPing[] => {
+    if (replaying || mode === "victory" || mode === "curtain") return NO_PINGS;
+    if (!planningLive) return publicPings;
+    // While planning, the draft is the truth for this commander's own signals.
+    const taken = new Set(draftPings.map((ping) => ping.territoryId));
+    return [...publicPings.filter((ping) => !taken.has(ping.territoryId)), ...draftPings];
+  }, [replaying, mode, planningLive, publicPings, draftPings]);
+
+  // --- Readouts --------------------------------------------------------------------------
+  const goal = useMemo(() => victoryGoal(map, state), [map, state]);
+  const standings = useMemo(
+    () => computeStandings(map, board.state, you, board.fogBands),
+    [map, board, you],
+  );
+  const weather = useMemo(() => weatherReport(board.state), [board.state]);
+  const round = roundInfo(board.state);
+  const yourFaction = playerFaction(state, you);
+  const yourTheme = yourFaction ? FACTION_THEMES[yourFaction] : null;
+
+  // --- Keyboard --------------------------------------------------------------------------
+  const anySheet = guide !== null || menuOpen || leaveOpen;
+  const keys = useRef({ planning, planningLive, replaying, skipReplay, anySheet });
+  keys.current = { planning, planningLive, replaying, skipReplay, anySheet };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const k = keys.current;
+      if (k.anySheet || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.type !== "range") return;
+      const key = event.key.toLowerCase();
+      if (key === "+" || key === "=") mapRef.current?.zoomBy(1.4);
+      else if (key === "-" || key === "_") mapRef.current?.zoomBy(1 / 1.4);
+      else if (key === "0") mapRef.current?.resetView();
+      else if (key === "r" && !event.ctrlKey) mapRef.current?.toggleTurn();
+      else if (key === "?") setGuide("rules");
+      else if (k.replaying) {
+        if (key === "escape" || key === " ") k.skipReplay();
+        else return;
+      } else if (!k.planningLive) return;
+      else if (key === "escape") k.planning.pending ? k.planning.cancelPending() : k.planning.clearSelection();
+      else if (key === "enter" && k.planning.pending) k.planning.commitPending();
+      else if (key === "e" && k.planning.selection?.own) k.planning.entrench();
+      else if (key === "u" || (key === "z" && event.ctrlKey)) k.planning.undo();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // --- Dock ------------------------------------------------------------------------------
+  const lock = () => {
+    playSealStamp();
+    pulse("lockIn");
+    props.onLock();
+  };
+
+  let dock: ReactNode = null;
+  if (replaying && record) {
+    dock = (
+      <ReplayPanel
+        playback={playback}
+        events={record.events}
+        round={record.round}
+        map={map}
+        state={state}
+        you={you}
+        onSkip={skipReplay}
+      />
+    );
+  } else if (mode === "planning") {
+    dock = (
+      <PlanningDock
+        planning={planning}
+        draft={props.draft}
+        map={map}
+        signalsEnabled={props.signalsEnabled}
+        lockBlocker={props.lockBlocker}
+        lockLabel={props.lockLabel}
+        onLock={lock}
+        notify={toaster.notify}
+      />
+    );
+  } else if (mode === "victory") {
+    dock = (
+      <VictoryPanel
+        state={state}
+        map={map}
+        recap={props.recap}
+        rematch={props.rematch}
+        standings={standings}
+        goal={goal}
+        seatStatus={props.seatStatus}
+        shared={props.shared}
+        onPlayAgain={props.onPlayAgain}
+        onExit={props.leave.onLeave}
+        exitLabel={props.leave.exitLabel}
+      />
+    );
+  } else if (mode === "sealed") {
+    const owed = standings.filter((row) => props.seatStatus?.get(row.playerId)?.pending);
+    const away = owed.filter((row) => props.seatStatus?.get(row.playerId)?.connected === false);
+    const names = (rows: typeof standings) => {
+      const list = rows.map((row) => FACTION_THEMES[row.faction].short);
+      return list.length <= 2 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+    };
+    dock = (
+      <StatusPanel
+        icon="check"
+        title="Orders sealed"
+        body={
+          owed.length === 0
+            ? "The round is about to resolve."
+            : away.length === owed.length
+              ? `Waiting on ${names(away)}, whose connection dropped. Their seat is held for a couple of minutes; after that the defensive AI plays their turn.`
+              : `Waiting on ${names(owed)}. Your orders are drawn on the map.`
+        }
+        selection={planning.selection}
+      />
+    );
+  } else if (mode === "holding") {
+    dock = (
+      <StatusPanel
+        icon="clock"
+        title="Between rounds"
+        body="Waiting for the next round to open."
+        selection={planning.selection}
+      />
+    );
+  } else if (mode === "spectate") {
+    dock = (
+      <StatusPanel
+        icon="eye"
+        title="Your commander has fallen"
+        body={
+          props.onSpectateNext
+            ? "The war goes on without you. Watch it play out, or leave the field."
+            : "The war goes on without you. You can keep watching the table."
+        }
+        selection={planning.selection}
+      >
+        <div className="dock-actions">
+          <button type="button" className="btn ghost" onClick={() => setLeaveOpen(true)}>
+            Leave
+          </button>
+          {props.onSpectateNext && (
+            <button type="button" className="btn primary grow" onClick={props.onSpectateNext}>
+              <Icon name="play" /> Watch the next round
+            </button>
+          )}
+        </div>
+      </StatusPanel>
+    );
+  }
+
+  const roundLabel = (
+    <span className="round-label">
+      Round <strong>{round.round}</strong>
+      {round.finalRound !== null && <span className="of"> of {round.finalRound}</span>}
+    </span>
+  );
+  const youPill = yourTheme && (
+    <span className="you-pill" style={{ ["--c" as string]: yourTheme.banner }} title={`You command ${yourTheme.label}`}>
+      <span className="swatch" />
+      {props.shared ? yourTheme.short : `You: ${yourTheme.short}`}
+    </span>
+  );
+  const soundButton = (
+    <button
+      type="button"
+      className="icon-btn"
+      aria-pressed={!muted}
+      aria-label={muted ? "Turn sound on" : "Turn sound off"}
+      title={muted ? "Sound is off" : "Sound is on"}
+      onClick={() => {
+        const next = toggleMute();
+        setMuted(next);
+        if (!next) playWoodClick();
+      }}
+    >
+      <Icon name={muted ? "mute" : "sound"} />
+    </button>
+  );
+  const helpButton = (
+    <button type="button" className="icon-btn" aria-label="Field Guide: how to play" title="How to play (?)" onClick={() => setGuide("rules")}>
+      <Icon name="help" />
+    </button>
+  );
+  const menuButton = (
+    <button type="button" className="icon-btn" aria-label="Menu" title="Menu" onClick={() => setMenuOpen(true)}>
+      <Icon name="menu" />
+    </button>
+  );
+  const clock = props.clock && mode === "planning" ? <TurnClock deadline={props.clock.deadline} graceUntil={props.clock.graceUntil} /> : null;
+
+  return (
+    <div
+      className={`match ${layout} mode-${replaying ? "replay" : mode}`}
+      style={{ ["--you" as string]: yourTheme?.banner ?? "#c9a227" }}
+      inert={mode === "curtain" ? true : undefined}
+    >
+      {layout === "compact" && (
+        <>
+          <header className="topbar">
+            {menuButton}
+            <div className="topbar-title">
+              <strong>{map.name}</strong>
+              <span>
+                {roundLabel}
+                {props.subtitle ? ` · ${props.subtitle}` : ""}
+              </span>
+            </div>
+            {clock}
+            {youPill}
+            {helpButton}
+          </header>
+          <div className="statusbar">
+            <StandingsStrip
+              standings={standings}
+              goal={goal}
+              seatStatus={props.seatStatus}
+              onOpen={() => setGuide("standings")}
+            />
+            <WeatherChips report={weather} onOpen={() => setGuide("weather")} />
+          </div>
+        </>
+      )}
+
+      <main className="stage">
+        <MapView
+          ref={mapRef}
+          map={map}
+          state={board.state}
+          you={you}
+          selectedId={replaying ? null : planning.selectedId}
+          targets={replaying ? replayTargets : planning.targets}
+          draftArrows={replaying ? NO_ARROWS : sealed ? sealedArrows : planning.draftArrows}
+          mapPings={mapPings}
+          reinforceById={replaying ? EMPTY_MILITIA : sealed ? sealedMilitia : planning.reinforceById}
+          entrenchIds={replaying ? replayEntrench : sealed ? sealedEntrench : planning.entrenchIds}
+          fogBands={board.fogBands}
+          replayFx={playback?.fx ?? null}
+          interactive={!replaying && mode !== "curtain"}
+          homeToken={playback?.runKey ?? null}
+          onTapTerritory={(id) => {
+            if (!replaying) planning.tapTerritory(id);
+          }}
+          onTapWater={() => {
+            if (!replaying) planning.tapWater();
+          }}
+        />
+        {layout === "wide" && (
+          <div className="stage-weather">
+            <WeatherChips report={weather} onOpen={() => setGuide("weather")} />
+          </div>
+        )}
+        {props.offline && (
+          <div className="stage-banner" role="status">
+            <Icon name="wifiOff" /> Connection lost. Reconnecting…
+          </div>
+        )}
+        {props.emotes && (
+          <>
+            <EmoteFeed flashes={props.emotes.flashes} standings={standings} />
+            {mode !== "curtain" && <EmoteBar onSend={props.emotes.send} />}
+          </>
+        )}
+        <ToastStack toaster={toaster} />
+      </main>
+
+      {layout === "wide" ? (
+        <aside className="side">
+          <header className="side-head">
+            <div className="side-title">
+              <span className="brand">Frost</span>
+              <strong>{map.name}</strong>
+            </div>
+            <div className="side-tools">
+              {helpButton}
+              {soundButton}
+              {menuButton}
+            </div>
+          </header>
+          <div className="side-round">
+            {roundLabel}
+            {props.subtitle && <span className="subtitle">{props.subtitle}</span>}
+            {clock}
+            {youPill}
+          </div>
+          <div className="side-info">
+            <GoalLine goal={goal} />
+            <StandingsTable standings={standings} goal={goal} seatStatus={props.seatStatus} />
+            {/* Short screens (a phone on its side) swap the table for this one-line strip. */}
+            <div className="side-strip">
+              <StandingsStrip
+                standings={standings}
+                goal={goal}
+                seatStatus={props.seatStatus}
+                onOpen={() => setGuide("standings")}
+              />
+            </div>
+          </div>
+          <div className="side-dock">{dock}</div>
+        </aside>
+      ) : (
+        <div className="dock-wrap">{dock}</div>
+      )}
+
+      <FieldGuide
+        tab={guide}
+        onTab={setGuide}
+        onClose={closeGuide}
+        showKeyboard={layout === "wide"}
+        match={{
+          map,
+          state,
+          you,
+          standings,
+          goal,
+          weather,
+          seatStatus: props.seatStatus,
+          lastEvents: props.lastRound?.events ?? [],
+          lastRound: props.lastRound?.round ?? null,
+          onWatchAgain:
+            props.lastRound && !replaying && mode !== "curtain" && mode !== "holding"
+              ? () => {
+                  closeGuide();
+                  planning.clearSelection();
+                  setRewatch(true);
+                }
+              : null,
+        }}
+      />
+
+      <Sheet open={menuOpen} title="Menu" onClose={() => setMenuOpen(false)} kind="dialog">
+        <div className="menu-list">
+          <button type="button" className="menu-item" onClick={() => setMenuOpen(false)}>
+            <Icon name="play" /> Back to the map
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setMenuOpen(false);
+              setGuide("rules");
+            }}
+          >
+            <Icon name="help" /> How to play
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setMenuOpen(false);
+              setGuide("key");
+            }}
+          >
+            <Icon name="map" /> Map key
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setMenuOpen(false);
+              setGuide("log");
+            }}
+          >
+            <Icon name="list" /> Last round's dispatches
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              const next = toggleMute();
+              setMuted(next);
+              if (!next) playWoodClick();
+            }}
+          >
+            <Icon name={muted ? "mute" : "sound"} /> Sound: {muted ? "off" : "on"}
+          </button>
+          <button
+            type="button"
+            className="menu-item danger"
+            onClick={() => {
+              setMenuOpen(false);
+              if (mode === "victory") props.leave.onLeave();
+              else setLeaveOpen(true);
+            }}
+          >
+            <Icon name="exit" /> {props.leave.exitLabel}
+          </button>
+        </div>
+      </Sheet>
+
+      <Confirm
+        open={leaveOpen}
+        title={props.leave.title}
+        body={props.leave.body}
+        confirmLabel={props.leave.confirmLabel}
+        cancelLabel="Stay"
+        danger
+        onConfirm={() => {
+          setLeaveOpen(false);
+          props.leave.onLeave();
+        }}
+        onCancel={() => setLeaveOpen(false)}
+      />
+    </div>
+  );
+}
+
+const EMPTY_MILITIA: ReadonlyMap<TerritoryId, number> = new Map();

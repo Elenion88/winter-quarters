@@ -1,0 +1,95 @@
+/**
+ * The board as it stood part-way through a Dispatch Replay. The replay starts from the
+ * map the players planned on and reveals the outcome territory by territory, as each
+ * one's last event plays, instead of showing the finished round from the first frame.
+ *
+ * Every territory always shows a true state (before or after the round), never an
+ * invented in-between number.
+ */
+import type { DispatchEvent, MatchState, TerritoryId } from "@winter-quarters/core-sim";
+import type { FogBand } from "./describe";
+
+export interface Board {
+  readonly state: MatchState;
+  readonly fogBands?: Readonly<Record<string, FogBand>>;
+}
+
+/** Every territory an event changes or draws attention to (weather aside). */
+export function eventTerritories(event: DispatchEvent): TerritoryId[] {
+  switch (event.type) {
+    case "EVENT_ENTRENCH":
+    case "EVENT_REINFORCE":
+      return [event.territoryId];
+    case "EVENT_BORDER_CLASH":
+      return [event.territoryA, event.territoryB];
+    case "EVENT_MARCH_ARRIVE":
+      return [event.fromId, event.toId];
+    case "EVENT_BATTLE_RESULT": {
+      const ids = [event.territoryId];
+      for (const side of event.sides) {
+        if (side.fromTerritoryId && !ids.includes(side.fromTerritoryId)) ids.push(side.fromTerritoryId);
+      }
+      return ids;
+    }
+    case "EVENT_WEATHER_SHIFT":
+      return [];
+  }
+}
+
+/**
+ * `committed` is how many events have landed so far. A territory flips to its end-of-round
+ * state once the last event that touches it has landed; anything no event mentions
+ * (weather attrition, for one) settles with the final beat.
+ */
+export function boardAt(
+  before: Board,
+  after: Board,
+  events: readonly DispatchEvent[],
+  committed: number,
+): Board {
+  if (committed >= events.length) return after;
+  const lastTouch = new Map<TerritoryId, number>();
+  events.forEach((event, index) => {
+    for (const id of eventTerritories(event)) lastTouch.set(id, index);
+  });
+  const settled = (id: TerritoryId) => {
+    const last = lastTouch.get(id);
+    return last !== undefined && committed > last;
+  };
+  const beforeTiles = new Map(before.state.territories.map((t) => [t.territoryId, t] as const));
+  const territories = after.state.territories.map((tile) =>
+    settled(tile.territoryId) ? tile : (beforeTiles.get(tile.territoryId) ?? tile),
+  );
+
+  let fogBands: Record<string, FogBand> | undefined;
+  if (before.fogBands || after.fogBands) {
+    fogBands = {};
+    for (const tile of territories) {
+      const band = (settled(tile.territoryId) ? after.fogBands : before.fogBands)?.[tile.territoryId];
+      if (band) fogBands[tile.territoryId] = band;
+    }
+  }
+
+  return {
+    state: {
+      ...after.state,
+      roundNumber: before.state.roundNumber,
+      territories,
+      // The weather only turns with the last beat of the round.
+      activeHazards: before.state.activeHazards,
+      forecastHazards: before.state.forecastHazards,
+      winnerId: null,
+    },
+    fogBands,
+  };
+}
+
+/** Territories that have dug in so far in the replay (the board itself never records it). */
+export function entrenchedSoFar(events: readonly DispatchEvent[], committed: number): Set<TerritoryId> {
+  const ids = new Set<TerritoryId>();
+  for (let i = 0; i < Math.min(committed, events.length); i += 1) {
+    const event = events[i]!;
+    if (event.type === "EVENT_ENTRENCH") ids.add(event.territoryId);
+  }
+  return ids;
+}

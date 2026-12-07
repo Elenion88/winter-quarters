@@ -5,6 +5,7 @@ import {
   DEFAULT_AI_MUTATORS,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  isEmote,
   loadCuratedMap,
   type CuratedMapId,
   type Mutators,
@@ -24,12 +25,16 @@ export interface GameServerOptions {
   readonly autoTick?: boolean;
   readonly quickPlayMs?: number;
   readonly graceMs?: number;
+  /** How long an Async Friends table holds a dropped commander's seat before the AI steps in. */
+  readonly reconnectMs?: number;
   /** Humans required to start a Live Quick Play table. The public default is 4. */
   readonly quickPlayPlayers?: number;
   readonly nextCode?: () => string;
   readonly nextHazardSeed?: () => number;
   /** Vite `client/dist`. When present, the same port serves the game UI. */
   readonly clientDist?: string;
+  /** Called with every table the server deals. Tests use it to reach a match directly. */
+  readonly onMatch?: (match: AuthoritativeMatch) => void;
 }
 
 export interface RunningServer {
@@ -196,6 +201,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       }
       if (seat.match.seatBySocket(socket)?.playerId === seat.playerId) {
         seat.match.disconnect(seat.playerId, now);
+        maybeRematch(seat.match);
       }
     });
   });
@@ -225,6 +231,34 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
         return;
       }
       sendJson(socket, { type: "error", message: "unknown seat" });
+      return;
+    }
+    if (type === "leave") {
+      // Leaving on purpose gives the seat up at once; a dropped socket gets a reconnect window.
+      const seat = binding.get(socket);
+      if (seat && seat.match.seatBySocket(socket)?.playerId === seat.playerId) {
+        binding.delete(socket);
+        seat.match.leave(seat.playerId, now);
+        maybeRematch(seat.match);
+      }
+      return;
+    }
+    if (binding.get(socket) && (type === "emote" || type === "rematch")) {
+      const seat = binding.get(socket)!;
+      if (seat.match.seatBySocket(socket)?.playerId !== seat.playerId) return;
+      if (type === "emote") {
+        const emote = message["emote"];
+        if (!isEmote(emote)) {
+          sendJson(socket, { type: "error", message: "unknown emote" });
+          return;
+        }
+        const error = seat.match.emote(seat.playerId, emote, now);
+        if (error) sendJson(socket, { type: "error", message: error });
+        return;
+      }
+      const error = seat.match.voteRematch(seat.playerId);
+      if (error) sendJson(socket, { type: "error", message: error });
+      else maybeRematch(seat.match);
       return;
     }
     if (binding.get(socket) && type === "lock_orders") {
@@ -318,6 +352,28 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
     match.publish("planning");
   }
 
+  /**
+   * Once everyone still connected to a finished table has asked, deal a fresh war with the
+   * same map, size and rules. Voters keep their order; any seat whose commander left goes
+   * to the defensive AI. The old table is retired.
+   */
+  function maybeRematch(old: AuthoritativeMatch): void {
+    if (!matches.has(old) || !old.rematchReady()) return;
+    const voters = old.seats.filter(
+      (seat) => seat.connected && seat.socket && old.rematchVotes.has(seat.playerId),
+    );
+    if (voters.length === 0) return;
+    const match = createMatch(old.mapId, old.playerCount, old.mutators, old.live);
+    voters.forEach((seat, index) => {
+      const fresh = match.bind(index, seat.socket!);
+      binding.set(seat.socket!, { match, playerId: fresh.playerId });
+    });
+    for (const seat of match.seats.slice(voters.length)) match.botSeat(seat.playerId);
+    for (const room of rooms.values()) if (room.match === old) room.match = match;
+    matches.delete(old);
+    match.publish("planning");
+  }
+
   function createMatch(
     mapId: CuratedMapId,
     playerCount: number,
@@ -332,10 +388,12 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       live,
       quickPlayMs,
       graceMs,
+      reconnectMs: options.reconnectMs,
       now,
       hazardSeed: nextHazardSeed(),
     });
     matches.add(match);
+    options.onMatch?.(match);
     return match;
   }
 

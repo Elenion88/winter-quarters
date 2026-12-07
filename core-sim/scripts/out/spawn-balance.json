@@ -1,486 +1,150 @@
 {
   "threshold": 0.03,
-  "matchesPerMap": 1000,
+  "matchesPerMap": 1500,
   "maxRounds": 60,
   "seed": 1366668305,
   "maps": [
     {
-      "mapId": "twin-rivers",
+      "mapId": "the-crossing",
       "playerCount": 2,
-      "matches": 1000,
-      "avgRounds": 30.618,
-      "drawRate": 0.01,
-      "maxSpawnDelta": 0.028000000000000025,
-      "equalShare": 0.5,
-      "imbalanced": false,
-      "slots": [
-        {
-          "slot": 0,
-          "wins": 518,
-          "winRate": 0.518,
-          "deltaFromEqual": 0.018000000000000016
-        },
-        {
-          "slot": 1,
-          "wins": 472,
-          "winRate": 0.472,
-          "deltaFromEqual": -0.028000000000000025
-        }
-      ]
-    },
-    {
-      "mapId": "sound-archipelago",
-      "playerCount": 2,
-      "matches": 1000,
-      "avgRounds": 37.66,
-      "drawRate": 0.005,
-      "maxSpawnDelta": 0.016000000000000014,
-      "equalShare": 0.5,
-      "imbalanced": false,
-      "slots": [
-        {
-          "slot": 0,
-          "wins": 511,
-          "winRate": 0.511,
-          "deltaFromEqual": 0.01100000000000001
-        },
-        {
-          "slot": 1,
-          "wins": 484,
-          "winRate": 0.484,
-          "deltaFromEqual": -0.016000000000000014
-        }
-      ]
-    },
-    {
-      "mapId": "appalachian-ridge",
-      "playerCount": 2,
-      "matches": 1000,
-      "avgRounds": 35.415,
+      "matches": 1500,
+      "avgRounds": 14.45,
       "drawRate": 0,
-      "maxSpawnDelta": 0.028000000000000025,
-      "equalShare": 0.5,
-      "imbalanced": false,
-      "slots": [
-        {
-          "slot": 0,
-          "wins": 472,
-          "winRate": 0.472,
-          "deltaFromEqual": -0.028000000000000025
-        },
-        {
-          "slot": 1,
-          "wins": 528,
-          "winRate": 0.528,
-          "deltaFromEqual": 0.028000000000000025
-        }
-      ]
-    },
-    {
-      "mapId": "tidewater-peninsula",
-      "playerCount": 2,
-      "matches": 1000,
-      "avgRounds": 31.43,
-      "drawRate": 0.001,
-      "maxSpawnDelta": 0.01100000000000001,
-      "equalShare": 0.5,
-      "imbalanced": false,
-      "slots": [
-        {
-          "slot": 0,
-          "wins": 510,
-          "winRate": 0.51,
-          "deltaFromEqual": 0.010000000000000009
-        },
-        {
-          "slot": 1,
-          "wins": 489,
-          "winRate": 0.489,
-          "deltaFromEqual": -0.01100000000000001
-        }
-      ]
-    },
-    {
-      "mapId": "star-fort-crossroads",
-      "playerCount": 2,
-      "matches": 1000,
-      "avgRounds": 36.737,
-      "drawRate": 0,
-      "maxSpawnDelta": 0.014000000000000012,
-      "equalShare": 0.5,
-      "imbalanced": false,
-      "slots": [
-        {
-          "slot": 0,
-          "wins": 514,
-          "winRate": 0.514,
-          "deltaFromEqual": 0.014000000000000012
-        },
-        {
-          "slot": 1,
-          "wins": 486,
-          "winRate": 0.486,
-          "deltaFromEqual": -0.014000000000000012
-        }
-      ]
-    },
-    {
-      "mapId": "hudson-narrows",
-      "playerCount": 2,
-      "matches": 1000,
-      "avgRounds": 38.441,
-      "drawRate": 0.002,
-      "maxSpawnDelta": 0.02100000000000002,
-      "equalShare": 0.5,
-      "imbalanced": false,
-      "slots": [
-        {
-          "slot": 0,
-          "wins": 479,
-          "winRate": 0.479,
-          "deltaFromEqual": -0.02100000000000002
-        },
-        {
-          "slot": 1,
-          "wins": 519,
-          "winRate": 0.519,
-          "deltaFromEqual": 0.019000000000000017
-        }
-      ]
-    },
-    {
-      "mapId": "chesapeake-bay",
-      "playerCount": 2,
-      "matches": 1000,
-      "avgRounds": 33.603,
-      "drawRate": 0.007,
-      "maxSpawnDelta": 0.029000000000000026,
-      "equalShare": 0.5,
-      "imbalanced": false,
-      "slots": [
-        {
-          "slot": 0,
-          "wins": 471,
-          "winRate": 0.471,
-          "deltaFromEqual": -0.029000000000000026
-        },
-        {
-          "slot": 1,
-          "wins": 522,
-          "winRate": 0.522,
-          "deltaFromEqual": 0.02200000000000002
-        }
-      ]
-    },
-    {
-      "mapId": "frozen-frontier",
-      "playerCount": 2,
-      "matches": 1000,
-      "avgRounds": 42.216,
-      "drawRate": 0.009,
       "maxSpawnDelta": 0.018000000000000016,
       "equalShare": 0.5,
       "imbalanced": false,
       "slots": [
         {
           "slot": 0,
-          "wins": 482,
+          "wins": 777,
+          "winRate": 0.518,
+          "deltaFromEqual": 0.018000000000000016
+        },
+        {
+          "slot": 1,
+          "wins": 723,
           "winRate": 0.482,
           "deltaFromEqual": -0.018000000000000016
-        },
-        {
-          "slot": 1,
-          "wins": 509,
-          "winRate": 0.509,
-          "deltaFromEqual": 0.009000000000000008
         }
       ]
     },
     {
-      "mapId": "twin-rivers",
-      "playerCount": 4,
-      "matches": 1000,
-      "avgRounds": 56.046,
-      "drawRate": 0.015,
-      "maxSpawnDelta": 0.02099999999999999,
-      "equalShare": 0.25,
+      "mapId": "horseshoe-bay",
+      "playerCount": 2,
+      "matches": 1500,
+      "avgRounds": 20.178,
+      "drawRate": 0.0006666666666666666,
+      "maxSpawnDelta": 0.0006666666666666488,
+      "equalShare": 0.5,
       "imbalanced": false,
       "slots": [
         {
           "slot": 0,
-          "wins": 251,
-          "winRate": 0.251,
-          "deltaFromEqual": 0.0010000000000000009
-        },
-        {
-          "slot": 1,
-          "wins": 229,
-          "winRate": 0.229,
-          "deltaFromEqual": -0.02099999999999999
-        },
-        {
-          "slot": 2,
-          "wins": 254,
-          "winRate": 0.254,
-          "deltaFromEqual": 0.0040000000000000036
-        },
-        {
-          "slot": 3,
-          "wins": 251,
-          "winRate": 0.251,
-          "deltaFromEqual": 0.0010000000000000009
-        }
-      ]
-    },
-    {
-      "mapId": "sound-archipelago",
-      "playerCount": 4,
-      "matches": 1000,
-      "avgRounds": 59.248,
-      "drawRate": 0.028,
-      "maxSpawnDelta": 0.026999999999999996,
-      "equalShare": 0.25,
-      "imbalanced": false,
-      "slots": [
-        {
-          "slot": 0,
-          "wins": 275,
-          "winRate": 0.275,
-          "deltaFromEqual": 0.025000000000000022
-        },
-        {
-          "slot": 1,
-          "wins": 223,
-          "winRate": 0.223,
-          "deltaFromEqual": -0.026999999999999996
-        },
-        {
-          "slot": 2,
-          "wins": 250,
-          "winRate": 0.25,
+          "wins": 750,
+          "winRate": 0.5,
           "deltaFromEqual": 0
         },
         {
-          "slot": 3,
-          "wins": 224,
-          "winRate": 0.224,
-          "deltaFromEqual": -0.025999999999999995
+          "slot": 1,
+          "wins": 749,
+          "winRate": 0.49933333333333335,
+          "deltaFromEqual": -0.0006666666666666488
         }
       ]
     },
     {
-      "mapId": "appalachian-ridge",
-      "playerCount": 4,
-      "matches": 1000,
-      "avgRounds": 57.668,
-      "drawRate": 0.029,
-      "maxSpawnDelta": 0.014000000000000012,
-      "equalShare": 0.25,
-      "imbalanced": false,
+      "mapId": "three-sisters",
+      "playerCount": 2,
+      "matches": 1500,
+      "avgRounds": 20.304,
+      "drawRate": 0,
+      "maxSpawnDelta": 0.04533333333333334,
+      "equalShare": 0.5,
+      "imbalanced": true,
       "slots": [
         {
           "slot": 0,
-          "wins": 261,
-          "winRate": 0.261,
-          "deltaFromEqual": 0.01100000000000001
+          "wins": 682,
+          "winRate": 0.45466666666666666,
+          "deltaFromEqual": -0.04533333333333334
         },
         {
           "slot": 1,
-          "wins": 236,
-          "winRate": 0.236,
-          "deltaFromEqual": -0.014000000000000012
-        },
-        {
-          "slot": 2,
-          "wins": 236,
-          "winRate": 0.236,
-          "deltaFromEqual": -0.014000000000000012
-        },
-        {
-          "slot": 3,
-          "wins": 238,
-          "winRate": 0.238,
-          "deltaFromEqual": -0.01200000000000001
+          "wins": 818,
+          "winRate": 0.5453333333333333,
+          "deltaFromEqual": 0.04533333333333334
         }
       ]
     },
     {
-      "mapId": "tidewater-peninsula",
-      "playerCount": 4,
-      "matches": 1000,
-      "avgRounds": 58.046,
-      "drawRate": 0.014,
-      "maxSpawnDelta": 0.017000000000000015,
-      "equalShare": 0.25,
-      "imbalanced": false,
+      "mapId": "iron-pass",
+      "playerCount": 2,
+      "matches": 1500,
+      "avgRounds": 14.481333333333334,
+      "drawRate": 0,
+      "maxSpawnDelta": 0.03200000000000003,
+      "equalShare": 0.5,
+      "imbalanced": true,
       "slots": [
         {
           "slot": 0,
-          "wins": 234,
-          "winRate": 0.234,
-          "deltaFromEqual": -0.015999999999999986
+          "wins": 798,
+          "winRate": 0.532,
+          "deltaFromEqual": 0.03200000000000003
         },
         {
           "slot": 1,
-          "wins": 267,
-          "winRate": 0.267,
-          "deltaFromEqual": 0.017000000000000015
-        },
-        {
-          "slot": 2,
-          "wins": 240,
-          "winRate": 0.24,
-          "deltaFromEqual": -0.010000000000000009
-        },
-        {
-          "slot": 3,
-          "wins": 245,
-          "winRate": 0.245,
-          "deltaFromEqual": -0.0050000000000000044
+          "wins": 702,
+          "winRate": 0.468,
+          "deltaFromEqual": -0.03199999999999997
         }
       ]
     },
     {
-      "mapId": "star-fort-crossroads",
-      "playerCount": 4,
-      "matches": 1000,
-      "avgRounds": 56.007,
-      "drawRate": 0.004,
-      "maxSpawnDelta": 0.028999999999999998,
-      "equalShare": 0.25,
+      "mapId": "four-winds",
+      "playerCount": 2,
+      "matches": 1500,
+      "avgRounds": 20.042666666666666,
+      "drawRate": 0,
+      "maxSpawnDelta": 0.005333333333333357,
+      "equalShare": 0.5,
       "imbalanced": false,
       "slots": [
         {
           "slot": 0,
-          "wins": 221,
-          "winRate": 0.221,
-          "deltaFromEqual": -0.028999999999999998
+          "wins": 758,
+          "winRate": 0.5053333333333333,
+          "deltaFromEqual": 0.005333333333333301
         },
         {
           "slot": 1,
-          "wins": 276,
-          "winRate": 0.276,
-          "deltaFromEqual": 0.026000000000000023
-        },
-        {
-          "slot": 2,
-          "wins": 230,
-          "winRate": 0.23,
-          "deltaFromEqual": -0.01999999999999999
-        },
-        {
-          "slot": 3,
-          "wins": 269,
-          "winRate": 0.269,
-          "deltaFromEqual": 0.019000000000000017
+          "wins": 742,
+          "winRate": 0.49466666666666664,
+          "deltaFromEqual": -0.005333333333333357
         }
       ]
     },
     {
-      "mapId": "hudson-narrows",
-      "playerCount": 4,
-      "matches": 1000,
-      "avgRounds": 58.428,
-      "drawRate": 0.024,
-      "maxSpawnDelta": 0.027000000000000024,
-      "equalShare": 0.25,
-      "imbalanced": false,
+      "mapId": "great-lake",
+      "playerCount": 2,
+      "matches": 1500,
+      "avgRounds": 19.142666666666667,
+      "drawRate": 0,
+      "maxSpawnDelta": 0.08933333333333338,
+      "equalShare": 0.5,
+      "imbalanced": true,
       "slots": [
         {
           "slot": 0,
-          "wins": 238,
-          "winRate": 0.238,
-          "deltaFromEqual": -0.01200000000000001
+          "wins": 884,
+          "winRate": 0.5893333333333334,
+          "deltaFromEqual": 0.08933333333333338
         },
         {
           "slot": 1,
-          "wins": 277,
-          "winRate": 0.277,
-          "deltaFromEqual": 0.027000000000000024
-        },
-        {
-          "slot": 2,
-          "wins": 233,
-          "winRate": 0.233,
-          "deltaFromEqual": -0.016999999999999987
-        },
-        {
-          "slot": 3,
-          "wins": 228,
-          "winRate": 0.228,
-          "deltaFromEqual": -0.021999999999999992
-        }
-      ]
-    },
-    {
-      "mapId": "chesapeake-bay",
-      "playerCount": 4,
-      "matches": 1000,
-      "avgRounds": 56.65,
-      "drawRate": 0.029,
-      "maxSpawnDelta": 0.01200000000000001,
-      "equalShare": 0.25,
-      "imbalanced": false,
-      "slots": [
-        {
-          "slot": 0,
-          "wins": 246,
-          "winRate": 0.246,
-          "deltaFromEqual": -0.0040000000000000036
-        },
-        {
-          "slot": 1,
-          "wins": 240,
-          "winRate": 0.24,
-          "deltaFromEqual": -0.010000000000000009
-        },
-        {
-          "slot": 2,
-          "wins": 238,
-          "winRate": 0.238,
-          "deltaFromEqual": -0.01200000000000001
-        },
-        {
-          "slot": 3,
-          "wins": 247,
-          "winRate": 0.247,
-          "deltaFromEqual": -0.0030000000000000027
-        }
-      ]
-    },
-    {
-      "mapId": "frozen-frontier",
-      "playerCount": 4,
-      "matches": 1000,
-      "avgRounds": 59.292,
-      "drawRate": 0.015,
-      "maxSpawnDelta": 0.020000000000000018,
-      "equalShare": 0.25,
-      "imbalanced": false,
-      "slots": [
-        {
-          "slot": 0,
-          "wins": 234,
-          "winRate": 0.234,
-          "deltaFromEqual": -0.015999999999999986
-        },
-        {
-          "slot": 1,
-          "wins": 244,
-          "winRate": 0.244,
-          "deltaFromEqual": -0.006000000000000005
-        },
-        {
-          "slot": 2,
-          "wins": 270,
-          "winRate": 0.27,
-          "deltaFromEqual": 0.020000000000000018
-        },
-        {
-          "slot": 3,
-          "wins": 237,
-          "winRate": 0.237,
-          "deltaFromEqual": -0.013000000000000012
+          "wins": 616,
+          "winRate": 0.4106666666666667,
+          "deltaFromEqual": -0.08933333333333332
         }
       ]
     }

@@ -1,6 +1,8 @@
 import {
+  assaultLosses,
   attackerPower,
   defenderPower,
+  isOverwhelming,
   previewCasualties,
   resolveBorderClash,
   roundNearest,
@@ -362,9 +364,12 @@ function resolveBattle(
     effectivePower: defPower,
     losses: Math.min(dest.troopCount, roundNearest(attackerPowerSum)),
     troopsOut: dest.troopCount - Math.min(dest.troopCount, roundNearest(attackerPowerSum)),
+    overwhelming: false,
   };
   const attackerResults: CombatSideResult[] = attackSides.map((side) => {
-    const combatLosses = Math.min(side.troopsAfterAttrition, roundNearest(defPower));
+    // Attackers each face the garrison alone, so overwhelming force is judged against it.
+    const overwhelming = isOverwhelming(side.power, defPower);
+    const combatLosses = Math.min(side.troopsAfterAttrition, assaultLosses(roundNearest(defPower), side.power, defPower));
     const attritionLoss = side.troopsIn - side.troopsAfterAttrition;
     return {
       troopsIn: side.troopsIn,
@@ -372,6 +377,7 @@ function resolveBattle(
       effectivePower: side.power,
       losses: attritionLoss + combatLosses,
       troopsOut: side.troopsAfterAttrition - combatLosses,
+      overwhelming,
     };
   });
 

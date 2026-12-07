@@ -30,7 +30,7 @@ export type {
   Vec2,
 } from "./map-graph.js";
 
-export { CURATED_MAP_IDS, getRawCuratedMap, loadAllCuratedMaps, loadCuratedMap } from "./maps/catalog.js";
+export { CURATED_MAP_IDS, LEGACY_MAP_IDS, getRawCuratedMap, loadAllCuratedMaps, loadCuratedMap } from "./maps/catalog.js";
 export type { CuratedMapId } from "./maps/catalog.js";
 export { validateCuratedMap } from "./maps/validate-curated.js";
 export type { CuratedMapIssue } from "./maps/validate-curated.js";
@@ -123,9 +123,12 @@ export {
   STAR_FORT_BONUS_RATE,
   WOODS_AMBUSH_LOSS,
   WOODS_AMBUSH_THRESHOLD,
+  OVERWHELMING_RATIO,
   applyWoodsAttrition,
+  assaultLosses,
   attackerPower,
   defenderPower,
+  isOverwhelming,
   previewCasualties,
   resolveBorderClash,
   resolveMultiWayCombat,
@@ -166,7 +169,9 @@ export type { OrderValidationResult } from "./validate-orders.js";
 export {
   CONQUEST_THRESHOLD_RATIO,
   LANDMARK_DOMINION_DEADLINE_ROUND,
+  LANDMARK_DOMINION_EARLIEST_ROUND,
   LANDMARK_DOMINION_THRESHOLD,
+  landmarkDominionThreshold,
   UNDERDOG_LEADER_TERRITORIES,
   UNDERDOG_SUPPLY_TROOPS,
   UNDERDOG_TERRITORY_MAX,
@@ -218,3 +223,18 @@ export type {
   SpawnSlotStats,
   TournamentReport,
 } from "./tournament/simulate.js";
+
+export {
+  FOG_LOW_MAX,
+  FOG_MED_MAX,
+  fogBand,
+  fogBandsFor,
+  visibleTerritories,
+} from "./visibility.js";
+export type { FogBand, VisibleTerritory } from "./visibility.js";
+
+export { emptyRecap, recordRound, turningPoint } from "./recap.js";
+export type { MatchRecap, RecapBattle, RecapBattleSide, RecapPlayer, TurningPoint } from "./recap.js";
+
+export { EMOTES, isEmote } from "./emotes.js";
+export type { Emote } from "./emotes.js";

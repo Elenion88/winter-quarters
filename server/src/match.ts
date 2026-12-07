@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { WebSocket } from "ws";
 import {
+  emptyRecap,
   generateAiOrders,
+  recordRound,
   loadCuratedMap,
   parseTurnOrderPayload,
   playerHoldsCommandArsenal,
@@ -12,6 +14,8 @@ import {
   bootstrapAiMatch,
   type CuratedMapId,
   type DispatchEvent,
+  type Emote,
+  type MatchRecap,
   type MapGraph,
   type MatchState,
   type Mutators,
@@ -19,6 +23,7 @@ import {
   type TurnOrderPayload,
   type VictoryMode,
 } from "@winter-quarters/core-sim";
+import { EMOTE_COOLDOWN_MS, FRIENDS_RECONNECT_MS } from "./constants.js";
 import { visibleTerritories } from "./fog.js";
 import type { PlayerView, PublicPing, PublicSeat } from "./protocol.js";
 
@@ -27,7 +32,11 @@ export interface MatchSeat {
   token: string;
   socket: WebSocket | null;
   connected: boolean;
+  /** Friends tables: the seat is held for a dropped commander until this time. */
+  awayUntil: number | null;
   orders: TurnOrderPayload | null;
+  /** Last emote time, for the per-seat cooldown. */
+  lastEmoteAt: number;
 }
 
 export interface MatchOptions {
@@ -38,6 +47,8 @@ export interface MatchOptions {
   readonly live: boolean;
   readonly quickPlayMs: number;
   readonly graceMs: number;
+  /** How long a Friends table waits for a dropped commander. Defaults to two minutes. */
+  readonly reconnectMs?: number;
   readonly now: number;
   readonly hazardSeed: number;
 }
@@ -54,6 +65,7 @@ export class AuthoritativeMatch {
   readonly live: boolean;
   readonly quickPlayMs: number;
   readonly graceMs: number;
+  readonly reconnectMs: number;
   state: MatchState;
   readonly seats: MatchSeat[];
   phase: "planning" | "dispatch" = "planning";
@@ -61,6 +73,13 @@ export class AuthoritativeMatch {
   graceUntil: number | null = null;
   private pings: PublicPing[] = [];
   private events: readonly DispatchEvent[] = [];
+  /** Running tally for the end-of-war recap; sent once the war is decided. */
+  private recap: MatchRecap;
+  /** Seats that asked for a rematch once the war ended. */
+  readonly rematchVotes = new Set<PlayerId>();
+  /** Settings a rematch reuses. */
+  readonly playerCount: number;
+  readonly mutators: Mutators;
 
   constructor(options: MatchOptions) {
     this.matchId = options.matchId;
@@ -69,6 +88,9 @@ export class AuthoritativeMatch {
     this.live = options.live;
     this.quickPlayMs = options.quickPlayMs;
     this.graceMs = options.graceMs;
+    this.reconnectMs = options.reconnectMs ?? FRIENDS_RECONNECT_MS;
+    this.playerCount = options.playerCount;
+    this.mutators = options.mutators;
     const layout = this.map.spawnLayouts.find((entry) => entry.playerCount === options.playerCount);
     if (!layout) {
       throw new Error(`No ${options.playerCount}-player layout on ${options.mapId}`);
@@ -92,8 +114,11 @@ export class AuthoritativeMatch {
       token: randomBytes(16).toString("hex"),
       socket: null,
       connected: false,
+      awayUntil: null,
       orders: null,
+      lastEmoteAt: Number.NEGATIVE_INFINITY,
     }));
+    this.recap = emptyRecap(this.state);
     this.openClock(options.now);
   }
 
@@ -105,6 +130,11 @@ export class AuthoritativeMatch {
     return seat;
   }
 
+  /** A seat nobody took (a rematch someone skipped): the defensive AI commands it from the start. */
+  botSeat(playerId: PlayerId): void {
+    this.state = withController(this.state, playerId, "bot");
+  }
+
   seatByToken(token: string): MatchSeat | undefined {
     return this.seats.find((seat) => seat.token === token);
   }
@@ -114,16 +144,37 @@ export class AuthoritativeMatch {
   }
 
   /**
-   * Disconnect hands the garrison to the defensive AI immediately.
-   * Orders already locked this round are kept. A later resume can take
-   * the seat back only while this round is still open and unlocked.
+   * A dropped connection. On a live (clocked) table the defensive AI takes the garrison at
+   * once, because the clock will not wait. An Async Friends table has no clock, so the seat
+   * is held for `reconnectMs` and the table waits; only a commander still away after that
+   * loses the seat to the AI. Orders already locked this round are kept either way, and a
+   * resume takes the seat back while the round is still open and unlocked.
    */
   disconnect(playerId: PlayerId, now: number): void {
     const seat = this.seat(playerId);
     if (!seat) return;
     seat.connected = false;
     seat.socket = null;
-    this.state = withController(this.state, playerId, "bot");
+    if (!this.live && this.winner() === null && this.controller(playerId) === "human") {
+      seat.awayUntil = now + this.reconnectMs;
+      this.publish("planning");
+      return;
+    }
+    this.handOver(seat, now);
+  }
+
+  /** The commander chose to leave: the defensive AI takes the seat immediately. */
+  leave(playerId: PlayerId, now: number): void {
+    const seat = this.seat(playerId);
+    if (!seat) return;
+    seat.connected = false;
+    seat.socket = null;
+    this.handOver(seat, now);
+  }
+
+  private handOver(seat: MatchSeat, now: number): void {
+    seat.awayUntil = null;
+    this.state = withController(this.state, seat.playerId, "bot");
     if (this.phase === "planning" && this.winner() === null && this.everyHumanLocked()) {
       this.resolve(now);
       return;
@@ -136,6 +187,7 @@ export class AuthoritativeMatch {
     if (!seat) return;
     seat.socket = socket;
     seat.connected = true;
+    seat.awayUntil = null;
     if (this.phase === "planning" && seat.orders === null && this.winner() === null) {
       this.state = withController(this.state, playerId, "human");
     }
@@ -148,6 +200,7 @@ export class AuthoritativeMatch {
     if (this.graceUntil !== null && now > this.graceUntil) return "planning is closed";
     const seat = this.seat(playerId);
     if (!seat) return "unknown player";
+    if (this.eliminated(playerId)) return "your commander has been eliminated";
     const player = this.state.players.find((entry) => entry.playerId === playerId);
     if (player?.controlledBy !== "human") return "a defensive AI is commanding this seat";
     if (seat.orders) return "orders are already locked";
@@ -171,23 +224,62 @@ export class AuthoritativeMatch {
     return null;
   }
 
+  /**
+   * A quick reaction flashed to everyone at the table. Returns an error for an unknown
+   * seat, and silently drops emotes inside the per-seat cooldown so nobody can spam.
+   */
+  emote(playerId: PlayerId, emote: Emote, now: number): string | null {
+    const seat = this.seat(playerId);
+    if (!seat) return "unknown player";
+    if (now - seat.lastEmoteAt < EMOTE_COOLDOWN_MS) return null;
+    seat.lastEmoteAt = now;
+    for (const entry of this.seats) {
+      if (!entry.socket || entry.socket.readyState !== WebSocket.OPEN) continue;
+      sendJson(entry.socket, { type: "emote", playerId, emote, at: now });
+    }
+    return null;
+  }
+
+  /** Ask for a rematch once the war is over. Returns an error when that isn't possible yet. */
+  voteRematch(playerId: PlayerId): string | null {
+    if (this.winner() === null) return "the war isn't over yet";
+    if (!this.seat(playerId)) return "unknown player";
+    this.rematchVotes.add(playerId);
+    this.publish(this.phase);
+    return null;
+  }
+
+  /** Every commander still at the table has asked for a rematch (and at least one has). */
+  rematchReady(): boolean {
+    if (this.winner() === null || this.rematchVotes.size === 0) return false;
+    return this.seats.every((seat) => !seat.connected || this.rematchVotes.has(seat.playerId));
+  }
+
   tick(now: number): void {
-    if (this.phase !== "planning" || this.winner() !== null) return;
-    if (this.graceUntil === null) return;
+    if (this.winner() !== null) return;
+    // Friends tables: a commander still away after the reconnect window loses the seat.
+    for (const seat of this.seats) {
+      if (seat.awayUntil !== null && now > seat.awayUntil) this.handOver(seat, now);
+    }
+    if (this.phase !== "planning" || this.graceUntil === null) return;
     if (now > this.graceUntil) this.resolve(now);
   }
 
   private resolve(now: number): void {
     if (this.phase !== "planning") return;
-    const orders = this.seats.map((seat) => {
-      if (seat.orders) return seat.orders;
-      return generateAiOrders({
-        state: this.state,
-        map: this.map,
-        playerId: seat.playerId,
-        personality: "cautious_entrencer",
+    // core-sim rejects any payload from an eliminated commander, so only living seats
+    // submit. Without this filter one knockout would stall every later round.
+    const orders = this.seats
+      .filter((seat) => !this.eliminated(seat.playerId))
+      .map((seat) => {
+        if (seat.orders) return seat.orders;
+        return generateAiOrders({
+          state: this.state,
+          map: this.map,
+          playerId: seat.playerId,
+          personality: "cautious_entrencer",
+        });
       });
-    });
     const result = resolveRound({ state: this.state, map: this.map, orders });
     if (!result.ok) {
       this.sendAll({
@@ -196,6 +288,7 @@ export class AuthoritativeMatch {
       });
       return;
     }
+    this.recap = recordRound(this.recap, this.state.roundNumber, result.events, result.state);
     this.state = result.state;
     this.events = result.events;
     this.phase = "dispatch";
@@ -224,9 +317,22 @@ export class AuthoritativeMatch {
   }
 
   private everyHumanLocked(): boolean {
-    const humans = this.seats.filter((seat) => this.controller(seat.playerId) === "human" && seat.connected);
+    // A knocked-out commander has nothing to lock, so the table never waits on them.
+    // A seat held for a reconnecting commander still owes orders, so the table waits on it.
+    const humans = this.seats.filter(
+      (seat) =>
+        this.controller(seat.playerId) === "human" &&
+        (seat.connected || seat.awayUntil !== null) &&
+        !this.eliminated(seat.playerId),
+    );
     if (humans.length === 0) return true;
     return humans.every((seat) => seat.orders !== null);
+  }
+
+  private eliminated(playerId: PlayerId): boolean {
+    const player = this.state.players.find((entry) => entry.playerId === playerId);
+    if (!player || player.isEliminated) return true;
+    return !this.state.territories.some((territory) => territory.ownerId === playerId);
   }
 
   private controller(playerId: PlayerId): "human" | "bot" {
@@ -275,6 +381,8 @@ export class AuthoritativeMatch {
       forecastHazards: this.state.forecastHazards,
       winnerId: this.state.winnerId,
       events: phase === "dispatch" ? this.events : [],
+      recap: this.state.winnerId !== null ? this.recap : null,
+      rematchVotes: [...this.rematchVotes],
     };
   }
 

@@ -123,9 +123,6 @@ export function validateOrders(
       issues.push({ path, message: "territory already ordered" });
     }
     acted.add(order.fromId);
-    if (reinforced.has(order.fromId)) {
-      issues.push({ path, message: "reinforced territory cannot march" });
-    }
 
     const fromTile = state.territories.find(
       (territory) => territory.territoryId === order.fromId,
@@ -140,6 +137,8 @@ export function validateOrders(
     if (order.troopCount < 1) {
       issues.push({ path: `${path}.troopCount`, message: "expected at least 1 troop" });
     }
+    // Checked against the garrison before this round's militia arrive: new militia
+    // stay put, but the troops already there may still march.
     if (fromTile.troopCount - order.troopCount < ORDER_CAPS.minGarrison) {
       issues.push({
         path: `${path}.troopCount`,

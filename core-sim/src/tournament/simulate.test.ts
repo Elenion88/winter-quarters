@@ -28,7 +28,7 @@ describe("AI-vs-AI tournament", () => {
 
   it("runs a compact tournament across all curated maps with spawn telemetry", () => {
     const maps = loadAllCuratedMaps();
-    expect(maps).toHaveLength(8);
+    expect(maps).toHaveLength(6);
     const report = runTournament({
       maps,
       matchesPerMap: 3,
@@ -36,8 +36,8 @@ describe("AI-vs-AI tournament", () => {
       seed: 0xbadc0de,
       playerCount: 2,
     });
-    expect(report.matchesPlayed).toBe(8 * 3);
-    expect(report.maps).toHaveLength(8);
+    expect(report.matchesPlayed).toBe(6 * 3);
+    expect(report.maps).toHaveLength(6);
     for (const map of report.maps) {
       expect(map.spawnWinRates).toHaveLength(map.playerCount);
       expect(map.avgRounds).toBeGreaterThan(0);

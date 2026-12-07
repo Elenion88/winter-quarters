@@ -20,7 +20,7 @@ export const DEFAULT_AI_MUTATORS: Mutators = {
   blizzards: true,
   freezingRivers: true,
   shiftingBlockades: true,
-  wildernessFog: false,
+  wildernessFog: true,
   longWinter: true,
 };
 

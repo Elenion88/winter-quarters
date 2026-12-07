@@ -24,6 +24,7 @@ export interface OrderDraft {
 }
 
 export const PING_CAP = ORDER_CAPS.mapPings;
+export const REINFORCE_TARGET_CAP = ORDER_CAPS.reinforcementTargets;
 
 export function emptyDraft(reinforceBudget: number): OrderDraft {
   return {
@@ -38,6 +39,7 @@ export function emptyDraft(reinforceBudget: number): OrderDraft {
   };
 }
 
+/** Territories that already spent their one action this round (order or militia). */
 export function occupiedTerritories(draft: OrderDraft): Set<TerritoryId> {
   const used = new Set<TerritoryId>();
   for (const order of draft.tacticalOrders) {
@@ -48,6 +50,23 @@ export function occupiedTerritories(draft: OrderDraft): Set<TerritoryId> {
   }
   for (const r of draft.reinforcements) used.add(r.territoryId);
   return used;
+}
+
+/** The tactical order already queued for this territory, with its slot in the list. */
+export function orderFor(
+  draft: OrderDraft,
+  territoryId: TerritoryId,
+): { readonly order: TacticalOrder; readonly index: number } | null {
+  for (let index = 0; index < draft.tacticalOrders.length; index += 1) {
+    const order = draft.tacticalOrders[index]!;
+    const origin = order.type === "entrench" ? order.territoryId : order.fromId;
+    if (origin === territoryId) return { order, index };
+  }
+  return null;
+}
+
+export function reinforcedCount(draft: OrderDraft, territoryId: TerritoryId): number {
+  return draft.reinforcements.find((r) => r.territoryId === territoryId)?.troopCount ?? 0;
 }
 
 export function toPayload(
@@ -67,19 +86,18 @@ export function toPayload(
 export function troopsAvailable(
   state: MatchState,
   territoryId: TerritoryId,
-  draft: OrderDraft,
+  _draft: OrderDraft,
 ): number {
   const tile = state.territories.find((t) => t.territoryId === territoryId);
   if (!tile) return 0;
-  const reinforced =
-    draft.reinforcements.find((r) => r.territoryId === territoryId)?.troopCount ?? 0;
-  // Reinforced tiles cannot march this round — treat available as 0 for march UI.
-  if (reinforced > 0) return 0;
+  // Militia placed this round stay where they land, so only the garrison already
+  // standing here can march. The draft is kept in the signature for callers.
   return Math.max(0, tile.troopCount - ORDER_CAPS.minGarrison);
 }
 
 export function addEntrench(draft: OrderDraft, territoryId: TerritoryId): OrderDraft {
-  if (occupiedTerritories(draft).has(territoryId)) return draft;
+  // A reinforced territory may still dig in; only a second tactical order is refused.
+  if (orderFor(draft, territoryId)) return draft;
   const order: EntrenchOrder = { type: "entrench", territoryId };
   return {
     ...draft,
@@ -134,23 +152,58 @@ export function cancelPendingMarch(draft: OrderDraft): OrderDraft {
   };
 }
 
+/** Why militia cannot go on this territory right now, or null when it can. */
+export function reinforceBlockReason(draft: OrderDraft, territoryId: TerritoryId): string | null {
+  if (draft.reinforceRemaining <= 0) return "All militia are already placed.";
+  const isTarget = draft.reinforcements.some((r) => r.territoryId === territoryId);
+  if (!isTarget && draft.reinforcements.length >= REINFORCE_TARGET_CAP) {
+    return `Militia can go to at most ${REINFORCE_TARGET_CAP} territories per round.`;
+  }
+  return null;
+}
+
 export function placeReinforcement(
   draft: OrderDraft,
   territoryId: TerritoryId,
   amount: number,
 ): OrderDraft {
-  if (amount <= 0 || draft.reinforceRemaining <= 0) return draft;
-  if (draft.reinforcements.length >= ORDER_CAPS.reinforcementTargets) {
-    const existing = draft.reinforcements.find((r) => r.territoryId === territoryId);
-    if (!existing) return draft;
-  }
+  if (amount <= 0) return draft;
+  if (reinforceBlockReason(draft, territoryId)) return draft;
   const spend = Math.min(amount, draft.reinforceRemaining);
-  const others = draft.reinforcements.filter((r) => r.territoryId !== territoryId);
-  const prev = draft.reinforcements.find((r) => r.territoryId === territoryId)?.troopCount ?? 0;
+  const prev = reinforcedCount(draft, territoryId);
+  // Keep a target's position stable so the list never jumps under the player's thumb.
+  const reinforcements =
+    prev > 0
+      ? draft.reinforcements.map((r) =>
+          r.territoryId === territoryId ? { territoryId, troopCount: prev + spend } : r,
+        )
+      : [...draft.reinforcements, { territoryId, troopCount: spend }];
   return {
     ...draft,
-    reinforcements: [...others, { territoryId, troopCount: prev + spend }],
+    reinforcements,
     reinforceRemaining: draft.reinforceRemaining - spend,
+  };
+}
+
+/** Take militia back off a territory (all of it when `amount` is omitted). */
+export function withdrawReinforcement(
+  draft: OrderDraft,
+  territoryId: TerritoryId,
+  amount?: number,
+): OrderDraft {
+  const prev = reinforcedCount(draft, territoryId);
+  if (prev <= 0) return draft;
+  const take = Math.min(prev, amount ?? prev);
+  const left = prev - take;
+  return {
+    ...draft,
+    reinforcements:
+      left > 0
+        ? draft.reinforcements.map((r) =>
+            r.territoryId === territoryId ? { territoryId, troopCount: left } : r,
+          )
+        : draft.reinforcements.filter((r) => r.territoryId !== territoryId),
+    reinforceRemaining: draft.reinforceRemaining + take,
   };
 }
 
@@ -168,8 +221,20 @@ export function placeMapPing(
   return { ...draft, mapPings: next };
 }
 
+export function removeMapPing(draft: OrderDraft, territoryId: TerritoryId): OrderDraft {
+  return { ...draft, mapPings: draft.mapPings.filter((ping) => ping.territoryId !== territoryId) };
+}
+
+export function removeOrderAt(draft: OrderDraft, index: number): OrderDraft {
+  if (index < 0 || index >= draft.tacticalOrders.length) return draft;
+  return {
+    ...draft,
+    tacticalOrders: draft.tacticalOrders.filter((_, i) => i !== index),
+  };
+}
+
 export function removeLastOrder(draft: OrderDraft): OrderDraft {
-  if (draft.pendingMarchToId) return cancelPendingMarch(draft);
+  if (draft.pendingMarchToId || draft.selectedFromId) return cancelPendingMarch(draft);
   if (draft.tacticalOrders.length > 0) {
     return { ...draft, tacticalOrders: draft.tacticalOrders.slice(0, -1) };
   }
@@ -185,6 +250,28 @@ export function removeLastOrder(draft: OrderDraft): OrderDraft {
     return { ...draft, mapPings: draft.mapPings.slice(0, -1) };
   }
   return draft;
+}
+
+/** What still stops this draft from being sealed, in the player's words. Null when ready. */
+export function draftBlocker(draft: OrderDraft, orderCap: number): string | null {
+  if (draft.tacticalOrders.length > orderCap) {
+    return `You can give at most ${orderCap} orders this round.`;
+  }
+  if (draft.reinforceRemaining > 0) {
+    const n = draft.reinforceRemaining;
+    return `Place your remaining ${n} militia first: every round's militia must be placed.`;
+  }
+  return null;
+}
+
+/** True when Undo has something to take back. */
+export function canUndo(draft: OrderDraft): boolean {
+  return (
+    draft.selectedFromId !== null ||
+    draft.tacticalOrders.length > 0 ||
+    draft.reinforcements.length > 0 ||
+    draft.mapPings.length > 0
+  );
 }
 
 export function adjustPendingTroops(

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type {
   BattleSide,
   CasualtySide,
@@ -35,7 +35,11 @@ interface ReplayFxLayerProps {
   readonly geom: ReadonlyMap<TerritoryId, TerritoryGeom>;
   readonly state: MatchState;
   readonly bounds: Bounds;
+  /** Badge scale shared with the map tokens, so replay pieces match what they land on. */
+  readonly u?: number;
 }
+
+const FxScale = createContext(1);
 
 const FONT = "Source Sans 3, sans-serif";
 const INK = "#10202f";
@@ -114,19 +118,20 @@ function Ripple(props: { at: Pt; p: number; color: string; maxR: number; width?:
 
 function FloatText(props: { at: Pt; p: number; text: string; color: string; size?: number }) {
   const { at, p } = props;
+  const u = useContext(FxScale);
   const opacity = envelope(p, 0.2, 0.7);
   if (opacity <= 0) return null;
   return (
     <text
       x={at.x}
-      y={at.y - easeOut(p) * 0.4}
+      y={at.y - easeOut(p) * 0.4 * u}
       textAnchor="middle"
-      fontSize={props.size ?? 0.27}
+      fontSize={(props.size ?? 0.27) * u}
       fontWeight={800}
       fontFamily={FONT}
       fill={props.color}
       stroke={INK}
-      strokeWidth={0.06}
+      strokeWidth={0.06 * u}
       strokeLinejoin="round"
       paintOrder="stroke"
       opacity={opacity}
@@ -144,10 +149,11 @@ function Token(props: {
   scale?: number;
   opacity?: number;
 }) {
+  const u = useContext(FxScale);
   const opacity = props.opacity ?? 1;
   if (opacity <= 0) return null;
   return (
-    <g transform={`translate(${props.at.x} ${props.at.y}) scale(${props.scale ?? 1})`} opacity={opacity}>
+    <g transform={`translate(${props.at.x} ${props.at.y}) scale(${(props.scale ?? 1) * u})`} opacity={opacity}>
       <circle r={0.2} fill={props.fill} stroke={props.stroke} strokeWidth={0.05} />
       <text
         textAnchor="middle"
@@ -165,8 +171,9 @@ function Token(props: {
 
 function Burst(props: { at: Pt; p: number; color: string; size: number }) {
   const { at, p } = props;
+  const u = useContext(FxScale);
   if (p <= 0 || p >= 1) return null;
-  const grow = easeOut(clamp01(p / 0.5));
+  const grow = easeOut(clamp01(p / 0.5)) * u;
   const opacity = p < 0.45 ? 1 : (1 - p) / 0.55;
   return (
     <g transform={`translate(${at.x} ${at.y}) rotate(${p * 28})`} opacity={opacity}>
@@ -188,7 +195,8 @@ function Banner(props: { at: Pt; p: number; text: string; fill: string }) {
   const { at, p } = props;
   const opacity = envelope(p, 0.14, 0.86);
   if (opacity <= 0) return null;
-  const scale = easeOutBack(clamp01(p / 0.2));
+  const u = useContext(FxScale);
+  const scale = easeOutBack(clamp01(p / 0.2)) * u;
   const width = 0.4 + props.text.length * 0.16;
   return (
     <g transform={`translate(${at.x} ${at.y}) scale(${scale})`} opacity={opacity}>
@@ -244,7 +252,7 @@ export function ReplayFxLayer(props: ReplayFxLayerProps) {
 
   return (
     <g className="replay-fx" pointerEvents="none">
-      {renderEvent(fx.event, t, props)}
+      <FxScale.Provider value={props.u ?? 1}>{renderEvent(fx.event, t, props)}</FxScale.Provider>
     </g>
   );
 }

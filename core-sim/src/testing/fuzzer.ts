@@ -147,12 +147,10 @@ function buildPlayerOrders(
   const owned = state.territories.filter((territory) => territory.ownerId === playerId);
   const income = reinforcementIncome(state, map, playerId);
   const reinforcements = distributeReinforcements(owned, income, rng);
-  const reinforced = new Set(reinforcements.map((entry) => entry.territoryId as string));
 
   const cap = tacticalOrderCap(playerHoldsCommandArsenal(state, map, playerId));
   const tacticalBudget = nextIntInclusive(rng, 0, cap);
-  const available = owned
-    .filter((territory) => !reinforced.has(territory.territoryId))
+  const available = [...owned]
     .sort((a, b) =>
       a.territoryId < b.territoryId ? -1 : a.territoryId > b.territoryId ? 1 : 0,
     );

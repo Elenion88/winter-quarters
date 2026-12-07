@@ -40,7 +40,8 @@ export function presentTable(view: PlayerView): TablePresentation {
     players: view.seats.map((seat) => ({
       playerId: seat.playerId,
       faction: asFaction(seat.faction),
-      isEliminated: false,
+      // The wire has no elimination flag: a commander with no ground left is out.
+      isEliminated: !view.territories.some((territory) => territory.ownerId === seat.playerId),
       controlledBy: seat.controlledBy,
       underdogCacheGranted: false,
     })),
@@ -54,21 +55,4 @@ export function presentTable(view: PlayerView): TablePresentation {
 
 function asFaction(value: string): Faction {
   return (FACTIONS as readonly string[]).includes(value) ? (value as Faction) : "continental_navy";
-}
-
-export function factionLabel(faction: string): string {
-  switch (asFaction(faction)) {
-    case "continental_navy":
-      return "Navy";
-    case "royal_crimson":
-      return "Crimson";
-    case "hessian_emerald":
-      return "Emerald";
-    case "bourbon_ivory":
-      return "Ivory";
-    case "frontier_ochre":
-      return "Ochre";
-    case "burgundy_guard":
-      return "Burgundy";
-  }
 }
