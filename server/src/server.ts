@@ -739,7 +739,7 @@ export function ipv4Host(value: string | undefined): string {
 function mergeMutators(value: unknown): Mutators {
   const base = { ...DEFAULT_AI_MUTATORS };
   if (!isRecord(value)) return base;
-  for (const key of ["blizzards", "freezingRivers", "shiftingBlockades", "wildernessFog", "longWinter"] as const) {
+  for (const key of ["blizzards", "freezingRivers", "shiftingBlockades", "wildernessFog", "longWinter", "cards"] as const) {
     const flag = value[key];
     if (typeof flag === "boolean") base[key] = flag;
   }

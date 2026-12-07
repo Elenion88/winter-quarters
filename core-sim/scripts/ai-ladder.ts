@@ -44,7 +44,7 @@ for (const [a, b] of pairs) {
         personalities: [personality, personality],
         difficulties: swap ? [b, a] : [a, b],
         hazardSeed: mixSeeds(0xa11ce, index >> 1),
-        mutators: TOURNAMENT_MUTATORS,
+        mutators: { ...TOURNAMENT_MUTATORS, cards: process.argv.includes("--cards") },
         maxRounds: 40,
       });
       rounds += result.rounds;

@@ -44,6 +44,7 @@ export function presentTable(view: PlayerView): TablePresentation {
       isEliminated: !view.territories.some((territory) => territory.ownerId === seat.playerId),
       controlledBy: seat.controlledBy,
       underdogCacheGranted: false,
+      cards: seat.cards ?? [],
     })),
     territories,
     activeHazards: view.activeHazards,

@@ -246,3 +246,17 @@ export type { Emote } from "./emotes.js";
 
 export { DOCTRINES, PLAIN_DOCTRINE, RULES, doctrineOf, doctrineOfFaction, doctrineText, orderCapFor } from "./doctrine.js";
 export type { Doctrine } from "./doctrine.js";
+export {
+  CARD_IDS,
+  CARD_NUMBERS,
+  CARD_SOURCES,
+  CARDS,
+  LANDMARK_CARDS,
+  cardDraws,
+  cardsOn,
+  handOf,
+  isPayoutRound,
+  supplyCard,
+  upcomingCard,
+} from "./cards.js";
+export type { CardDraw, CardId, CardPlay, CardRule, CardSource, CardTarget } from "./cards.js";

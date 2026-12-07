@@ -7,6 +7,7 @@ import type {
   PlayerId,
   TerritoryId,
 } from "@winter-quarters/core-sim";
+import { CARDS } from "@winter-quarters/core-sim";
 import type { BeatKind, RevealedMarch } from "../game/dispatchReplay";
 import { FACTION_THEMES } from "../theme/factions";
 import { curvedArrowPath, type TerritoryGeom } from "./geometry";
@@ -399,6 +400,17 @@ function renderEvent(event: DispatchEvent, t: number, props: ReplayFxLayerProps)
   const at = (id: TerritoryId): Pt | null => geom.get(id)?.centroid ?? null;
 
   switch (event.type) {
+    case "EVENT_CARD": {
+      const c = at(event.territoryId);
+      if (!c) return null;
+      return (
+        <>
+          <Ripple at={c} p={seg(t, 0.02, 0.6)} color="#ffe9a3" maxR={0.7} />
+          <Ripple at={c} p={seg(t, 0.18, 0.85)} color="#ffe9a3" maxR={1.1} width={2.5} />
+          <FloatText at={c} p={seg(t, 0.05, 1)} text={CARDS[event.card].name} color="#ffe9a3" />
+        </>
+      );
+    }
     case "EVENT_ENTRENCH": {
       const c = at(event.territoryId);
       if (!c) return null;

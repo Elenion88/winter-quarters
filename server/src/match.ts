@@ -13,6 +13,7 @@ import {
   validateOrders,
   bootstrapAiMatch,
   doctrineOf,
+  upcomingCard,
   type CuratedMapId,
   type DispatchEvent,
   type Emote,
@@ -598,6 +599,7 @@ export class AuthoritativeMatch {
           entry.orders === null &&
           this.clock - entry.awaySince >= this.coverAfterMs,
         rating: entry.playerRef && this.ratingOf ? this.ratingOf(entry.playerRef) : null,
+        cards: player?.cards ?? [],
       };
     });
     return {
@@ -616,6 +618,7 @@ export class AuthoritativeMatch {
       yourOrders: phase === "planning" ? seat.orders : null,
       publicPings: this.pings.map((ping) => ({ ...ping })),
       seats,
+      nextCard: upcomingCard(this.state),
       territories: visibleTerritories(this.state, this.map, playerId),
       activeHazards: this.state.activeHazards,
       forecastHazards: this.state.forecastHazards,

@@ -264,6 +264,7 @@ export function createRoom(options: {
   mapId: CuratedMapId;
   playerCount: number;
   wildernessFog: boolean;
+  cards: boolean;
 }): void {
   emit({
     ...INITIAL,
@@ -276,7 +277,7 @@ export function createRoom(options: {
     mapId: options.mapId,
     playerCount: options.playerCount,
     mode: "async",
-    mutators: { wildernessFog: options.wildernessFog },
+    mutators: { wildernessFog: options.wildernessFog, cards: options.cards },
   });
 }
 

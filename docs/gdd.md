@@ -462,3 +462,53 @@ Every number in this section comes from AI-against-AI games run by the scripts i
   appended to `DATA_DIR/journal.jsonl` (capped at 20 MB); `npm run journal -w server` prints
   where games are abandoned, by mode and round. There is a switch in the record sheet to turn
   it off. Friends tables are not journalled: they are opened and closed for days.
+
+## Cards (Dec 2026)
+
+Numbers below come from `core-sim/scripts/card-balance.ts` (General against Captain, both
+seats) and from `faction-balance.ts --cards`; rerun them after any rules change.
+
+- **What a card is.** A one-shot advantage (`core-sim/src/cards.ts`). Hands are public: every
+  commander can see what the others hold. A card is played in secret with the round's orders,
+  at most one a round, and turned face up at the start of the dispatch (`EVENT_CARD`). A hand
+  holds two; a third pushes out the oldest. There are no dice: which card comes next is a
+  shuffle fixed by the match seed, and the Cards tab names it in advance.
+
+  | Card | Played on | Effect |
+  | --- | --- | --- |
+  | Levy | Your territory | 3 militia arrive there before anyone marches |
+  | Sappers | One of your marches | That column ignores trenches and star fort walls |
+  | Bombardment | An enemy territory next to yours | Its garrison loses 2 troops before fighting |
+  | Ambush | Your territory | Each column attacking it loses 2 troops first |
+  | Redoubt | Your territory | It defends as a star fort this round |
+  | Rearguard | Your territory | If it falls, half the garrison retreats to a neighbour |
+  | Guides | One of your marches | That column ignores the bridge penalty and woods ambush |
+
+- **How cards are earned** (`RULES.cardSource`, one line to change). Five ways were played out,
+  720 two-player games each. "Skill" is how often the General beats the Captain; "to leader"
+  is cards drawn by the winner minus the loser; "comebacks" is wars won by whoever trailed
+  after round 4.
+
+  | Way of earning | Rounds | Skill | Cards played each | To leader | Comebacks |
+  | --- | --- | --- | --- | --- | --- |
+  | No cards | 11.5 | 77% | 0 | 0 | 16% |
+  | Landmarks pay cards | 12.2 | 80% | 1.79 | +0.22 | 19% |
+  | Everyone draws every 3rd round | 11.8 | 80% | 1.14 | −0.10 | 18% |
+  | Draw on conquest | 11.0 | 79% | 1.37 | +0.40 | 19% |
+  | Only the trailing commander draws | 12.2 | 83% | 0.97 | −2.49 | 22% |
+  | **Everyone draws, trailing commander draws a second** | **11.9** | **82%** | **1.54** | **−0.56** | **18%** |
+
+  With four players (150 games) landmark cards went to the leader by +2.67 and conquest by
+  +1.28, which feeds a runaway; the adopted rule sits at +0.09 and three players at −0.54
+  (200 games). War length barely moves: 20.8 → 22.3 rounds with three, 36.1 → 36.2 with four.
+- **A card uses one of the round's orders** (`RULES.cardCostsOrder`). Simulated both ways:
+  free cards gave the same war length, skill and comebacks to within a point, so the cost
+  stays for the decision it asks of the player.
+- **Balance with cards on.** Armies, Captain level: two players, 1,800 games, 48% to 53%;
+  three players, 720 games, 29% to 38% (even is 33%); four players, 480 games, 19% to 28%
+  (even is 25%). The AI ladder holds: General beats Captain 79%, General beats Recruit 100%.
+  The Recruit AI never plays a card.
+- **Known unevenness.** Levy, Ambush and Bombardment make up about four fifths of plays;
+  Guides, Sappers and Redoubt are situational and rarely the best play for the AI.
+- **Switch.** Cards are on by default (`mutators.cards`) and can be turned off at setup, solo
+  or online. The tutorial is played without them.

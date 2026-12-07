@@ -19,7 +19,7 @@ const QUIET_ROUND_MS = 1800;
  *  - clash / battle: one fight, on its own
  *  - weather: the turn of the weather
  */
-export type BeatKind = "reveal" | "muster" | "dig" | "moves" | "clash" | "battle" | "weather";
+export type BeatKind = "cards" | "reveal" | "muster" | "dig" | "moves" | "clash" | "battle" | "weather";
 
 export interface Beat {
   readonly kind: BeatKind;
@@ -41,6 +41,7 @@ export interface RevealedMarch {
 }
 
 const GROUPED: Partial<Record<DispatchEvent["type"], BeatKind>> = {
+  EVENT_CARD: "cards",
   EVENT_REINFORCE: "muster",
   EVENT_ENTRENCH: "dig",
   EVENT_MARCH_ARRIVE: "moves",
@@ -48,6 +49,7 @@ const GROUPED: Partial<Record<DispatchEvent["type"], BeatKind>> = {
 
 /** How long each kind of beat is on screen (ms). Fights get room to breathe. */
 const BEAT_MS: Record<BeatKind, number> = {
+  cards: 2400,
   reveal: 1900,
   muster: 1300,
   dig: 1200,
@@ -59,6 +61,7 @@ const BEAT_MS: Record<BeatKind, number> = {
 
 /** How far through its beat a beat's outcome appears on the board. */
 export const LANDS_AT: Record<BeatKind, number> = {
+  cards: 0.3,
   reveal: 1,
   muster: 0.45,
   dig: 0.4,
@@ -131,7 +134,7 @@ export function buildBeats(events: readonly DispatchEvent[]): Beat[] {
   let index = 0;
   while (index < events.length) {
     const event = events[index]!;
-    if (reveal && event.type !== "EVENT_REINFORCE" && event.type !== "EVENT_ENTRENCH") {
+    if (reveal && event.type !== "EVENT_REINFORCE" && event.type !== "EVENT_ENTRENCH" && event.type !== "EVENT_CARD") {
       beats.push({ kind: "reveal", events: [], commits: index });
       reveal = false;
     }

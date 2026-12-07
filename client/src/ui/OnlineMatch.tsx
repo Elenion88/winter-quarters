@@ -198,6 +198,7 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly table: Table
       }}
       recap={view.recap ?? null}
       honours={honours}
+      nextCard={view.nextCard ?? null}
       notifications={notifications}
       rematch={rematch}
       emotes={emotes}

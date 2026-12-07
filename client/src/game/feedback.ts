@@ -446,6 +446,9 @@ export interface DispatchCueContext {
 export function playDispatchEvent(event: DispatchEvent, ctx: DispatchCueContext): void {
   const ac = ready();
   switch (event.type) {
+    case "EVENT_CARD":
+      if (ac) sample(ac, "place", { gain: 0.3, rate: 1.5, vary: 0.04, room: 0.3, pan: spread() });
+      break;
     case "EVENT_REINFORCE":
       if (ac) sample(ac, "place", { gain: 0.38, rate: 1, vary: 0.08, room: 0.2, pan: spread() });
       break;

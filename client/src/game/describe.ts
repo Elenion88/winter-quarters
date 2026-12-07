@@ -5,6 +5,9 @@
  */
 import type { Beat } from "./dispatchReplay";
 import {
+  CARDS,
+  cardsOn,
+  type CardId,
   CONQUEST_THRESHOLD_RATIO,
   LANDMARK_DOMINION_DEADLINE_ROUND,
   LANDMARK_DOMINION_EARLIEST_ROUND,
@@ -140,6 +143,8 @@ export interface Standing {
   readonly income: number;
   /** 0..1 toward the victory goal. */
   readonly progress: number;
+  /** Cards in hand, oldest first. */
+  readonly cards: readonly CardId[];
 }
 
 export function computeStandings(
@@ -167,6 +172,7 @@ export function computeStandings(
       points: controlPoints(state, map, player.playerId),
       income: owned.length === 0 ? 0 : reinforcementIncome(state, map, player.playerId),
       progress: Math.max(0, Math.min(1, measure / Math.max(1, goal.target))),
+      cards: cardsOn(state) && owned.length > 0 ? (player.cards ?? []) : [],
     };
   });
   // Ranked by the number the scoreboard shows (progress to the goal), then Control Points.
@@ -476,6 +482,13 @@ export function describeEvent(
     you && id === you ? yours : theirs;
 
   switch (event.type) {
+    case "EVENT_CARD":
+      return {
+        title: `${who(event.playerId)} ${verb(event.playerId, "play", "plays")} ${CARDS[event.card].name} at ${where(event.territoryId)}`,
+        detail: CARDS[event.card].text,
+        tone: "clash",
+        playerId: event.playerId,
+      };
     case "EVENT_ENTRENCH":
       return {
         title: `${who(event.playerId)} ${verb(event.playerId, "dig", "digs")} in at ${where(event.territoryId)}`,
@@ -595,6 +608,18 @@ export function describeBeat(
       .join(" ");
   };
 
+  if (beat.kind === "cards") {
+    return {
+      title: "Cards are turned over",
+      detail: perPlayer((event) =>
+        event.type === "EVENT_CARD"
+          ? { playerId: event.playerId, text: `${CARDS[event.card].name} at ${territoryName(map, event.territoryId)}` }
+          : null,
+      ),
+      tone: "clash",
+      playerId: null,
+    };
+  }
   if (beat.kind === "muster") {
     return {
       title: "Militia muster",

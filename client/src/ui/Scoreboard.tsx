@@ -1,4 +1,4 @@
-import type { PlayerId } from "@winter-quarters/core-sim";
+import { CARDS, type PlayerId } from "@winter-quarters/core-sim";
 import type { Standing, VictoryGoal } from "../game/describe";
 import { FACTION_THEMES } from "../theme/factions";
 import { Icon } from "./icons";
@@ -53,6 +53,13 @@ export function StandingsStrip(props: ScoreProps & { readonly onOpen: () => void
             <span className="swatch" />
             <span className="score-name">{row.name}</span>
             <strong>{measure(row, goal)}</strong>
+            {row.cards.length > 0 && (
+              <span className="hand-pips" aria-label={`${row.cards.length} ${row.cards.length === 1 ? "card" : "cards"}`}>
+                {row.cards.map((card, index) => (
+                  <i key={`${card}-${index}`} />
+                ))}
+              </span>
+            )}
             {status?.locked && <Icon name="check" className="locked-tick" />}
             {status && !status.connected && !row.isBot && <Icon name="wifiOff" className="away-mark" />}
             <span className="score-bar" style={{ ["--p" as string]: row.progress }} />
@@ -129,6 +136,15 @@ export function StandingsTable(props: ScoreProps & { readonly winnerId?: PlayerI
                     <span title="Militia raised each round">+{row.income} / round</span>
                     <span title="Control Points: 1 per territory, 3 per landmark">{row.points} pts</span>
                   </div>
+                  {row.cards.length > 0 && (
+                    <div className="standing-cards">
+                      {row.cards.map((card, index) => (
+                        <span key={`${card}-${index}`} className="card-tag" title={CARDS[card].text}>
+                          {CARDS[card].name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
             </div>

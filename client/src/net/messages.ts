@@ -1,4 +1,5 @@
 import type {
+  CardId,
   CuratedMapId,
   DispatchEvent,
   Emote,
@@ -26,6 +27,8 @@ export interface PublicSeat {
   readonly coverable?: boolean;
   /** Online rating of whoever sits here, when their device has identified itself. */
   readonly rating?: number | null;
+  /** Cards in hand. Everyone at the table can see them. */
+  readonly cards?: readonly CardId[];
 }
 
 export interface PublicPing {
@@ -58,6 +61,8 @@ export interface PlayerView {
   readonly graceUntil: number | null;
   readonly yourOrders: TurnOrderPayload | null;
   readonly publicPings: readonly PublicPing[];
+  /** The next card to be dealt and the round at whose end it arrives, when that is public. */
+  readonly nextCard?: { readonly round: number; readonly card: CardId } | null;
   readonly seats: readonly PublicSeat[];
   readonly territories: readonly VisibleTerritoryWire[];
   readonly activeHazards: readonly Hazard[];

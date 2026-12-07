@@ -23,6 +23,7 @@ export const DEFAULT_AI_MUTATORS: Mutators = {
   shiftingBlockades: true,
   wildernessFog: true,
   longWinter: true,
+  cards: true,
 };
 
 /**

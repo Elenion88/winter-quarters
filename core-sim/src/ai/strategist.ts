@@ -1,5 +1,6 @@
 import { previewCasualties } from "../combat.js";
 import { doctrineOf, orderCapFor, RULES } from "../doctrine.js";
+import { CARD_NUMBERS, CARDS, cardsOn, handOf, isPayoutRound, type CardPlay } from "../cards.js";
 import type { Hazard } from "../hazards.js";
 import type { PlayerId, TerritoryId } from "../ids.js";
 import type { BorderType, MapGraph } from "../map-graph.js";
@@ -81,6 +82,7 @@ interface Weather {
 interface Plan {
   readonly reinforcements: readonly { readonly territoryId: TerritoryId; readonly troopCount: number }[];
   readonly slots: readonly (TacticalOrder | null)[];
+  readonly card?: CardPlay | null;
 }
 
 const boards = new WeakMap<MapGraph, Board>();
@@ -367,6 +369,7 @@ function toPayload(state: MatchState, playerId: PlayerId, plan: Plan): TurnOrder
     reinforcements: plan.reinforcements,
     tacticalOrders: plan.slots.filter((order): order is TacticalOrder => order !== null),
     mapPings: [],
+    ...(plan.card ? { cards: [plan.card] } : {}),
   };
 }
 
@@ -586,7 +589,10 @@ function judge(search: Search, plan: Plan): number {
   const mean = sum / search.scenarios.length;
   // A whisker of seeded noise so that equal plans are not always broken the same way,
   // which on a symmetric map would favour one seat.
-  const key = plan.slots.map(orderKey).join(",") + plan.reinforcements.map((r) => `${r.territoryId}${r.troopCount}`).join(",");
+  const key =
+    plan.slots.map(orderKey).join(",") +
+    plan.reinforcements.map((r) => `${r.territoryId}${r.troopCount}`).join(",") +
+    (plan.card ? `c:${plan.card.card}@${plan.card.territoryId}` : "");
   const jitter = ((mixSeeds(search.noise, hashString(key)) >>> 0) / 4294967296) * 0.02;
   return mean * (1 - search.settings.caution) + worst * search.settings.caution + jitter;
 }
@@ -674,6 +680,85 @@ function commitMilitia(search: Search, found: { plan: Plan; score: number }): { 
   return { plan, score };
 }
 
+/**
+ * How much better the round has to go before a card is worth spending on it. A full hand
+ * cannot take the next card, and late in the war there is nothing left to save one for.
+ */
+export const AI_CARD = { minGain: 1.2, fullHandGain: 0.3, lateRound: 12, sites: 4 };
+
+/**
+ * Try every card in hand on every sensible target, with the finished plan around it, and
+ * play the one that improves the round most. When a card costs an order and the plan has
+ * none spare, each order in turn is given up for it.
+ */
+function playCard(search: Search, found: { plan: Plan; score: number }): { plan: Plan; score: number } {
+  const { state, me, board } = search;
+  if (!cardsOn(state)) return found;
+  const hand = [...new Set(handOf(state, me))];
+  if (hand.length === 0) return found;
+  const plan = found.plan;
+  const owner = new Map(state.territories.map((tile) => [tile.territoryId as string, tile]));
+  const marches = plan.slots.filter((order): order is Extract<TacticalOrder, { type: "march" }> => order?.type === "march");
+  const attacks = marches.filter((order) => owner.get(order.toId)?.ownerId !== me);
+
+  // Own land facing a rival, most threatened first.
+  const fronts = state.territories
+    .filter((tile) => tile.ownerId === me)
+    .map((tile) => {
+      let threat = 0;
+      for (const link of board.links.get(tile.territoryId) ?? []) {
+        const other = owner.get(link.to);
+        if (other && other.ownerId !== null && other.ownerId !== me) threat += other.troopCount;
+      }
+      return { id: tile.territoryId, threat };
+    })
+    .filter((entry) => entry.threat > 0)
+    .sort((a, b) => b.threat - a.threat || (a.id < b.id ? -1 : 1))
+    .slice(0, AI_CARD.sites)
+    .map((entry) => entry.id);
+
+  const plays: CardPlay[] = [];
+  for (const card of hand) {
+    const target = CARDS[card].target;
+    const sites =
+      target === "march"
+        ? attacks.map((order) => order.fromId)
+        : target === "enemy_adjacent"
+          ? attacks.map((order) => order.toId)
+          : card === "levy"
+            ? [...new Set([...plan.reinforcements.map((entry) => entry.territoryId), ...marches.map((order) => order.fromId), ...fronts])]
+            : fronts;
+    for (const territoryId of new Set(sites)) plays.push({ card, territoryId });
+  }
+
+  const spare = !RULES.cardCostsOrder || plan.slots.some((order) => order === null);
+  let best = found;
+  for (const card of plays) {
+    const trials: Plan[] = [];
+    if (spare) {
+      trials.push({ ...plan, card });
+    } else {
+      plan.slots.forEach((order, slot) => {
+        // The march a card rides with cannot be the order given up for it.
+        if (order?.type === "march" && CARDS[card.card].target === "march" && order.fromId === card.territoryId) return;
+        const slots = plan.slots.slice();
+        slots[slot] = null;
+        trials.push({ ...plan, slots, card });
+      });
+    }
+    for (const trial of trials) {
+      const value = judge(search, trial);
+      if (value > best.score) best = { plan: trial, score: value };
+    }
+  }
+  // A full hand loses its oldest card to the next one dealt, so it is spent more freely
+  // when cards are about to arrive; late in the war there is nothing left to save one for.
+  const full = handOf(state, me).length >= CARD_NUMBERS.handCap;
+  const pressed = (full && isPayoutRound(state.roundNumber)) || state.roundNumber >= AI_CARD.lateRound;
+  const need = pressed ? AI_CARD.fullHandGain : AI_CARD.minGain;
+  return best.score - found.score >= need ? best : found;
+}
+
 const PERSONALITY_LEAN: Record<AiPersonality, { caution: number; danger: number; reach: number }> = {
   cautious_entrencer: { caution: 0.15, danger: 1.25, reach: 0.85 },
   aggressive_raider: { caution: -0.1, danger: 0.8, reach: 1.3 },
@@ -751,6 +836,7 @@ function search(
     const finished = RULES.militiaMarch ? commitMilitia(context, improved) : improved;
     if (finished.score > best.score) best = finished;
   }
+  best = playCard(context, best);
   return toPayload(state, me, best.plan);
 }
 

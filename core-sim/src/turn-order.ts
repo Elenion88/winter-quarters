@@ -1,6 +1,7 @@
 import { asPlayerId, asTerritoryId } from "./ids.js";
 import type { PlayerId, TerritoryId } from "./ids.js";
 import type { MapGraph } from "./map-graph.js";
+import { CARD_IDS, CARD_NUMBERS, type CardPlay } from "./cards.js";
 import { findBorder } from "./map-graph.js";
 import { ORDER_CAPS, tacticalOrderCap } from "./order-caps.js";
 import {
@@ -55,6 +56,8 @@ export interface TurnOrderPayload {
   readonly reinforcements: readonly ReinforcementPlacement[];
   readonly tacticalOrders: readonly TacticalOrder[];
   readonly mapPings: readonly MapPing[];
+  /** Cards played this round. Left out when none is. */
+  readonly cards?: readonly CardPlay[];
 }
 
 export interface TurnOrderSchemaContext {
@@ -65,7 +68,8 @@ export interface TurnOrderSchemaContext {
   readonly extraOrders?: number;
 }
 
-const PAYLOAD_KEYS = ["playerId", "roundNumber", "reinforcements", "tacticalOrders", "mapPings"] as const;
+const PAYLOAD_KEYS = ["playerId", "roundNumber", "reinforcements", "tacticalOrders", "mapPings", "cards"] as const;
+const CARD_KEYS = ["card", "territoryId"] as const;
 const REINFORCEMENT_KEYS = ["territoryId", "troopCount"] as const;
 const MARCH_KEYS = ["type", "fromId", "toId", "troopCount"] as const;
 const ENTRENCH_KEYS = ["type", "territoryId"] as const;
@@ -96,6 +100,7 @@ export function parseTurnOrderPayload(
     context,
   );
   const mapPings = parsePings(record["mapPings"], ctx, context.map);
+  const cards = record["cards"] === undefined ? undefined : parseCards(record["cards"], ctx, context.map);
 
   return succeed(ctx, () => ({
     playerId: required(playerId, "$.playerId"),
@@ -103,7 +108,26 @@ export function parseTurnOrderPayload(
     reinforcements: required(reinforcements, "$.reinforcements"),
     tacticalOrders: required(tacticalOrders, "$.tacticalOrders"),
     mapPings: required(mapPings, "$.mapPings"),
+    ...(cards !== undefined && cards.length > 0 ? { cards } : {}),
   }));
+}
+
+function parseCards(value: unknown, ctx: Ctx, map: MapGraph): readonly CardPlay[] | undefined {
+  const items = readArray(value, "$.cards", ctx);
+  if (items === undefined) return undefined;
+  if (items.length > CARD_NUMBERS.playsPerRound) {
+    fail(ctx, "$.cards", `at most ${CARD_NUMBERS.playsPerRound} card a round`);
+  }
+  const plays: CardPlay[] = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const path = `$.cards[${index}]`;
+    const record = readExact(items[index], path, ctx, CARD_KEYS);
+    if (record === undefined) continue;
+    const card = readEnum(record["card"], `${path}.card`, ctx, CARD_IDS);
+    const territoryId = readTerritory(record["territoryId"], `${path}.territoryId`, ctx, map);
+    if (card !== undefined && territoryId !== undefined) plays.push({ card, territoryId });
+  }
+  return plays;
 }
 
 function parseReinforcements(

@@ -3,6 +3,7 @@ import type { MatchState } from "./match-state.js";
 import { ORDER_CAPS, tacticalOrderCap } from "./order-caps.js";
 import { evaluateMarchPassability } from "./passability.js";
 import { orderCapFor, RULES } from "./doctrine.js";
+import { CARD_NUMBERS, CARDS, cardsOn } from "./cards.js";
 import { playerHoldsCommandArsenal, reinforcementIncome } from "./reinforcements.js";
 import type { SchemaIssue } from "./schema.js";
 import type { TurnOrderPayload } from "./turn-order.js";
@@ -52,11 +53,54 @@ export function validateOrders(
       message: `at most ${ORDER_CAPS.reinforcementTargets} reinforcement targets`,
     });
   }
+  const plays = orders.cards ?? [];
+  const spent = orders.tacticalOrders.length + (RULES.cardCostsOrder ? plays.length : 0);
   if (orders.tacticalOrders.length > tacticalCap) {
     issues.push({
       path: "$.tacticalOrders",
       message: `at most ${tacticalCap} tactical orders`,
     });
+  } else if (spent > tacticalCap) {
+    issues.push({ path: "$.cards", message: `a card uses one of your ${tacticalCap} orders` });
+  }
+  if (plays.length > 0 && !cardsOn(state)) {
+    issues.push({ path: "$.cards", message: "this match is played without cards" });
+  }
+  if (plays.length > CARD_NUMBERS.playsPerRound) {
+    issues.push({ path: "$.cards", message: `at most ${CARD_NUMBERS.playsPerRound} card a round` });
+  }
+  const hand = [...(player.cards ?? [])];
+  for (let index = 0; index < plays.length; index += 1) {
+    const play = plays[index]!;
+    const path = `$.cards[${index}]`;
+    const held = hand.indexOf(play.card);
+    if (held < 0) {
+      issues.push({ path, message: `you do not hold ${CARDS[play.card].name}` });
+      continue;
+    }
+    hand.splice(held, 1);
+    const tile = state.territories.find((territory) => territory.territoryId === play.territoryId);
+    if (tile === undefined) {
+      issues.push({ path: `${path}.territoryId`, message: "unknown territory" });
+      continue;
+    }
+    const target = CARDS[play.card].target;
+    if (target === "own" && tile.ownerId !== orders.playerId) {
+      issues.push({ path, message: `${CARDS[play.card].name} is played on a territory you hold` });
+    } else if (
+      target === "march" &&
+      !orders.tacticalOrders.some((order) => order.type === "march" && order.fromId === play.territoryId)
+    ) {
+      issues.push({ path, message: `${CARDS[play.card].name} goes with one of your marches` });
+    } else if (target === "enemy_adjacent") {
+      const reachable = map.edges.some((edge) => {
+        const other = edge.fromId === play.territoryId ? edge.toId : edge.toId === play.territoryId ? edge.fromId : null;
+        return other !== null && state.territories.find((t) => t.territoryId === other)?.ownerId === orders.playerId;
+      });
+      if (tile.ownerId === orders.playerId || !reachable) {
+        issues.push({ path, message: `${CARDS[play.card].name} hits a territory next to one of yours` });
+      }
+    }
   }
   if (orders.mapPings.length > ORDER_CAPS.mapPings) {
     issues.push({
@@ -139,7 +183,8 @@ export function validateOrders(
     }
     // Checked against the garrison before this round's militia arrive: new militia
     // stay put, but the troops already there may still march.
-    const standing = fromTile.troopCount + (RULES.militiaMarch ? (reinforced.get(order.fromId) ?? 0) : 0);
+    const levied = plays.some((play) => play.card === "levy" && play.territoryId === order.fromId) ? CARD_NUMBERS.levyTroops : 0;
+    const standing = fromTile.troopCount + (RULES.militiaMarch ? (reinforced.get(order.fromId) ?? 0) + levied : 0);
     if (standing - order.troopCount < ORDER_CAPS.minGarrison) {
       issues.push({
         path: `${path}.troopCount`,

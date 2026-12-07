@@ -3,7 +3,13 @@
  * way of playing. The screens stay presentational and never touch the draft themselves.
  */
 import {
+  CARDS,
+  RULES,
+  cardsOn,
+  handOf,
   isTerritorySealed,
+  type CardId,
+  type CardPlay,
   type MapGraph,
   type MapPingKind,
   type MatchState,
@@ -24,7 +30,9 @@ import {
   cancelPendingMarch,
   commitMarch,
   orderFor,
+  ordersUsed,
   placeMapPing,
+  playCard,
   placeReinforcement,
   reinforceBlockReason,
   reinforcedCount,
@@ -32,12 +40,14 @@ import {
   removeMapPing,
   removeOrderAt,
   troopsAvailable,
+  withdrawCard,
   withdrawReinforcement,
   type OrderDraft,
 } from "./orderDraft";
+import { cardNews, type NextCard } from "./cardText";
 import { marchForecast, marchRoute, type MarchForecast } from "./planning";
 
-export type PlanTab = "militia" | "orders" | "signals";
+export type PlanTab = "militia" | "orders" | "cards" | "signals";
 
 export interface PlanningInput {
   /** Planning is live and this viewer may give orders. */
@@ -52,6 +62,8 @@ export interface PlanningInput {
   /** Changes whenever a new commander, or a new round, starts planning. */
   readonly turnKey: string;
   readonly notify: (message: string) => void;
+  /** The next card to be dealt, when the table knows it. */
+  readonly nextCard?: NextCard | null;
 }
 
 export interface PendingMarch {
@@ -94,6 +106,17 @@ export interface Planning {
   readonly reinforceById: ReadonlyMap<TerritoryId, number>;
   readonly entrenchIds: ReadonlySet<TerritoryId>;
   readonly canUndo: boolean;
+  /** Cards in hand this round, oldest first. Empty when the match has no cards. */
+  readonly hand: readonly CardId[];
+  readonly cardsEnabled: boolean;
+  /** The card picked up and waiting for a territory. */
+  readonly armed: CardId | null;
+  /** The card already committed this round. */
+  readonly card: CardPlay | null;
+  /** How the next card is earned. */
+  readonly cardNews: string;
+  armCard(card: CardId | null): void;
+  removeCard(): void;
   tapTerritory(id: TerritoryId): void;
   tapWater(): void;
   entrench(): void;
@@ -116,6 +139,7 @@ interface Tools {
   readonly tab: PlanTab;
   readonly pingKind: MapPingKind;
   readonly inspectId: TerritoryId | null;
+  readonly armed: CardId | null;
 }
 
 export function usePlanning(input: PlanningInput): Planning {
@@ -127,6 +151,7 @@ export function usePlanning(input: PlanningInput): Planning {
     tab: draft.reinforceRemaining > 0 ? "militia" : "orders",
     pingKind: "target",
     inspectId: null,
+    armed: null,
   });
   const [stored, setTools] = useState<Tools>(fresh);
   // A new turn starts with clean tools; done during render so no stale frame is painted.
@@ -134,7 +159,28 @@ export function usePlanning(input: PlanningInput): Planning {
   if (tools !== stored) setTools(tools);
 
   const tab = tools.tab;
-  const used = draft.tacticalOrders.length;
+  const used = ordersUsed(draft);
+  const cardsEnabled = cardsOn(state);
+  const hand = useMemo(() => (active && you && cardsEnabled ? handOf(state, you) : []), [active, you, cardsEnabled, state]);
+  const armed = tab === "cards" && tools.armed && hand.includes(tools.armed) ? tools.armed : null;
+
+  /** Where a card may be played, given the orders drafted so far. */
+  const cardSites = useMemo(() => {
+    const sites = new Set<TerritoryId>();
+    if (!armed || !you) return sites;
+    const kind = CARDS[armed].target;
+    const owned = new Set(state.territories.filter((tile) => tile.ownerId === you).map((tile) => tile.territoryId));
+    if (kind === "own") return owned;
+    if (kind === "march") {
+      for (const order of draft.tacticalOrders) if (order.type === "march") sites.add(order.fromId);
+      return sites;
+    }
+    for (const edge of map.edges) {
+      if (owned.has(edge.fromId) && !owned.has(edge.toId)) sites.add(edge.toId);
+      if (owned.has(edge.toId) && !owned.has(edge.fromId)) sites.add(edge.fromId);
+    }
+    return sites;
+  }, [armed, you, state, draft.tacticalOrders, map]);
   const fromId = active && tab === "orders" ? draft.selectedFromId : null;
   const toId = fromId ? draft.pendingMarchToId : null;
 
@@ -153,6 +199,11 @@ export function usePlanning(input: PlanningInput): Planning {
       }
       return lit;
     }
+    if (tab === "cards") {
+      if (!armed) return NO_TARGETS;
+      for (const id of cardSites) lit.set(id, CARDS[armed].target === "enemy_adjacent" ? "attack" : "place");
+      return lit;
+    }
     if (tab !== "orders" || !fromId || orderFor(draft, fromId)) return NO_TARGETS;
     const available = troopsAvailable(state, fromId, draft);
     if (available < 1) return NO_TARGETS;
@@ -164,7 +215,7 @@ export function usePlanning(input: PlanningInput): Planning {
       lit.set(other, owner === you ? "move" : "attack");
     }
     return lit;
-  }, [active, you, tab, draft, state, map, fromId]);
+  }, [active, you, tab, draft, state, map, fromId, armed, cardSites]);
 
   const pending = useMemo((): PendingMarch | null => {
     if (!active || !you || !fromId || !toId) return null;
@@ -276,6 +327,30 @@ export function usePlanning(input: PlanningInput): Planning {
       return;
     }
 
+    if (tab === "cards") {
+      if (!armed) {
+        set({ inspectId: tools.inspectId === id ? null : id });
+        return;
+      }
+      if (!cardSites.has(id)) {
+        const kind = CARDS[armed].target;
+        notify(
+          kind === "own"
+            ? `${CARDS[armed].name} is played on one of your own territories.`
+            : kind === "march"
+              ? cardSites.size === 0
+                ? `${CARDS[armed].name} goes with a march. Order the march first, then play the card on the territory it leaves from.`
+                : `${CARDS[armed].name} goes with a march: tap the territory one of your marches leaves from.`
+              : `${CARDS[armed].name} hits a territory next to one of yours.`,
+        );
+        return;
+      }
+      playMarchSet();
+      setDraft(playCard(draft, { card: armed, territoryId: id }));
+      set({ armed: null, inspectId: null });
+      return;
+    }
+
     if (tab === "militia") {
       if (!mine) {
         notify("Militia can only go on your own territories.");
@@ -338,7 +413,23 @@ export function usePlanning(input: PlanningInput): Planning {
     setTab: (next) => {
       if (next === tab) return;
       if (active) setDraft(clearMarch(draft));
-      set({ tab: next, inspectId: null });
+      set({ tab: next, inspectId: null, armed: null });
+    },
+    hand,
+    cardsEnabled,
+    armed,
+    card: active ? (draft.card ?? null) : null,
+    cardNews: cardNews(state.roundNumber, input.nextCard ?? null),
+    armCard: (card) => {
+      if (!active) return;
+      if (card && !draft.card && RULES.cardCostsOrder && used >= orderCap) {
+        notify(`A card uses one of your ${orderCap} orders, and all of them are given. Remove one first.`);
+        return;
+      }
+      set({ armed: card === armed ? null : card, inspectId: null });
+    },
+    removeCard: () => {
+      if (active) setDraft(withdrawCard(draft));
     },
     pingKind: tools.pingKind,
     setPingKind: (kind) => set({ pingKind: kind }),

@@ -9,7 +9,10 @@ import type {
   TerritoryId,
   TurnOrderPayload,
 } from "@winter-quarters/core-sim";
+import { CARDS, handOf, type CardId } from "@winter-quarters/core-sim";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+const NO_CARDS: readonly CardId[] = [];
 import {
   computeStandings,
   playerFaction,
@@ -121,6 +124,8 @@ export interface MatchScreenProps {
   readonly invite?: { readonly code: string; readonly url: string } | null;
   /** Shown on the result screen under the headline: a campaign medal, a rating change. */
   readonly honours?: ReactNode;
+  /** The next card to be dealt and when, if the table knows. */
+  readonly nextCard?: { readonly round: number; readonly card: CardId } | null;
   /** Friends tables: push notifications for this seat. */
   readonly notifications?: {
     readonly state: "unsupported" | "install" | "blocked" | "off" | "on";
@@ -218,10 +223,32 @@ export function MatchScreen(props: MatchScreenProps) {
     fogBands: props.fogBands,
     turnKey: props.turnKey,
     notify: toaster.notify,
+    nextCard: props.nextCard,
   });
 
   const notice = props.notice;
   const notify = toaster.notify;
+
+  // Say so when a new round opens with a card that was not in hand the round before.
+  const hand = you ? handOf(state, you) : NO_CARDS;
+  const seenHand = useRef<{ round: number; hand: readonly CardId[] } | null>(null);
+  const planningNow = mode === "planning";
+  useEffect(() => {
+    if (!planningNow || !you) return;
+    const before = seenHand.current;
+    seenHand.current = { round: state.roundNumber, hand };
+    if (!before || before.round >= state.roundNumber) return;
+    const old = [...before.hand];
+    const fresh = hand.filter((card) => {
+      const index = old.indexOf(card);
+      if (index < 0) return true;
+      old.splice(index, 1);
+      return false;
+    });
+    if (fresh.length > 0) {
+      notify(`New ${fresh.length === 1 ? "card" : "cards"}: ${fresh.map((card) => CARDS[card].name).join(" and ")}. Find ${fresh.length === 1 ? "it" : "them"} under Cards.`, "info");
+    }
+  }, [planningNow, state.roundNumber]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (notice) notify(notice, "error");
   }, [notice, notify]);

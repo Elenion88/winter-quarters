@@ -1,5 +1,6 @@
-import { DOCTRINES, FACTIONS, doctrineText, type DispatchEvent, type MapGraph, type MatchState, type PlayerId } from "@winter-quarters/core-sim";
+import { CARD_IDS, CARDS, DOCTRINES, FACTIONS, RULES, doctrineText, type DispatchEvent, type MapGraph, type MatchState, type PlayerId } from "@winter-quarters/core-sim";
 import type { ReactNode } from "react";
+import { cardRule } from "../game/cardText";
 import {
   describeEvent,
   type Standing,
@@ -184,6 +185,19 @@ function Rules(props: { readonly showKeyboard: boolean; readonly goal: VictoryGo
               {FACTION_THEMES[faction].label}: {DOCTRINES[faction].name}.
             </strong>{" "}
             {doctrineText(faction)}
+          </li>
+        ))}
+      </ul>
+
+      <h3>Cards</h3>
+      <p>
+        One-shot advantages. Everyone can see which cards each commander holds; nobody sees one played until the
+        orders are opened. You may play one a round{RULES.cardCostsOrder ? ", and it uses one of your orders" : ""}. {cardRule()}
+      </p>
+      <ul className="bullets">
+        {CARD_IDS.map((card) => (
+          <li key={card}>
+            <strong>{CARDS[card].name}:</strong> {CARDS[card].text}
           </li>
         ))}
       </ul>

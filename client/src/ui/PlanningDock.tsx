@@ -1,4 +1,4 @@
-import type { MapGraph, MapPingKind } from "@winter-quarters/core-sim";
+import { CARDS, RULES, type MapGraph, type MapPingKind } from "@winter-quarters/core-sim";
 import { useState, type ReactNode } from "react";
 import {
   LANDMARK_EFFECT,
@@ -62,6 +62,13 @@ export function PlanningDock(props: PlanningDockProps) {
     },
     { id: "orders", label: "Orders", badge: <Pips used={planning.used} cap={planning.cap} /> },
   ];
+  if (planning.cardsEnabled) {
+    tabs.push({
+      id: "cards",
+      label: "Cards",
+      badge: planning.card ? <Icon name="check" className="done" /> : <b className={planning.hand.length > 0 ? "count hot" : "count"}>{planning.hand.length}</b>,
+    });
+  }
   if (props.signalsEnabled) {
     tabs.push({
       id: "signals",
@@ -101,6 +108,7 @@ export function PlanningDock(props: PlanningDockProps) {
       <div className="dock-body">
         {planning.tab === "militia" && <MilitiaPane {...props} />}
         {planning.tab === "orders" && (marching ? <MarchPane planning={planning} /> : <OrdersPane {...props} />)}
+        {planning.tab === "cards" && <CardsPane {...props} />}
         {planning.tab === "signals" && <SignalsPane {...props} />}
       </div>
 
@@ -256,8 +264,19 @@ function OrdersPane(props: PlanningDockProps) {
           )}
         </p>
       )}
-      {draft.tacticalOrders.length > 0 && (
+      {(draft.tacticalOrders.length > 0 || planning.card) && (
         <ul className="chip-list orders">
+          {planning.card && (
+            <li className="order-chip card-chip">
+              <Icon name="star" />
+              <span className="chip-name">
+                {CARDS[planning.card.card].name} · {territoryName(map, planning.card.territoryId)}
+              </span>
+              <button type="button" className="step" aria-label="Take this card back" onClick={planning.removeCard}>
+                <Icon name="close" />
+              </button>
+            </li>
+          )}
           {draft.tacticalOrders.map((order, index) => (
             <li key={index} className="order-chip">
               <Icon name={order.type === "march" ? "march" : "shield"} />
@@ -280,6 +299,73 @@ function OrdersPane(props: PlanningDockProps) {
       )}
     </div>
   );
+}
+
+// --- Cards -------------------------------------------------------------------------------
+
+function CardsPane(props: PlanningDockProps) {
+  const { planning, map } = props;
+  const played = planning.card;
+  // One copy of a played card is out of the hand for this round.
+  const hand = [...planning.hand];
+  if (played) hand.splice(hand.indexOf(played.card), 1);
+  const next = planning.cardNews;
+  return (
+    <div className="pane">
+      {played ? (
+        <ul className="chip-list orders">
+          <li className="order-chip card-chip">
+            <Icon name="star" />
+            <span className="chip-name">
+              <strong>{CARDS[played.card].name}</strong> · {territoryName(map, played.territoryId)}
+            </span>
+            <button type="button" className="step" aria-label="Take this card back" onClick={planning.removeCard}>
+              <Icon name="close" />
+            </button>
+          </li>
+        </ul>
+      ) : planning.armed ? (
+        <p className="pane-hint">
+          <strong>{CARDS[planning.armed].name}:</strong> now tap {targetWords(CARDS[planning.armed].target)} on the map.
+        </p>
+      ) : hand.length > 0 ? (
+        <p className="pane-hint">
+          <strong>One card a round.</strong>{" "}
+          {RULES.cardCostsOrder ? "Playing it uses one of your orders. " : ""}It is revealed with everyone's orders.
+        </p>
+      ) : (
+        <p className="pane-hint">
+          <strong>No cards in hand.</strong> {next}
+        </p>
+      )}
+      {hand.length > 0 && (
+        <div className="card-hand">
+          {hand.map((card, index) => (
+            <button
+              key={`${card}-${index}`}
+              type="button"
+              className={planning.armed === card ? "hand-card on" : "hand-card"}
+              aria-pressed={planning.armed === card}
+              disabled={Boolean(played)}
+              onClick={() => planning.armCard(card)}
+            >
+              <strong>{CARDS[card].name}</strong>
+              <span>{CARDS[card].text}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {hand.length > 0 && <p className="pane-foot">{next}</p>}
+    </div>
+  );
+}
+
+function targetWords(target: "own" | "march" | "enemy_adjacent"): string {
+  return target === "own"
+    ? "one of your territories"
+    : target === "march"
+      ? "the territory one of your marches leaves from"
+      : "a rival or neutral territory next to yours";
 }
 
 function strengthText(info: TerritoryInfo): string {

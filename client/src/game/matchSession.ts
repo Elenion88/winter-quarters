@@ -89,6 +89,8 @@ export interface SetupOptions {
   readonly scenarioId?: string;
   /** Campaign handicap: extra troops on every rival starting territory. */
   readonly rivalHeadStart?: number;
+  /** Cards are dealt and may be played. On by default; the tutorial plays without. */
+  readonly cards?: boolean;
   /** The daily battle for this UTC day, and whether this is the attempt that counts. */
   readonly daily?: string;
   readonly dailyCounts?: boolean;
@@ -145,6 +147,7 @@ export function createMatchSession(options: SetupOptions): MatchSession {
       ...DEFAULT_AI_MUTATORS,
       longWinter: true,
       wildernessFog: options.wildernessFog ?? true,
+      cards: options.cards ?? options.tutorial !== true,
     },
   });
 

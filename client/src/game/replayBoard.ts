@@ -18,6 +18,9 @@ export interface Board {
 /** Every territory an event changes or draws attention to (weather aside). */
 export function eventTerritories(event: DispatchEvent): TerritoryId[] {
   switch (event.type) {
+    case "EVENT_CARD":
+      // A card only points at its territory; whatever it does there shows in later events.
+      return [];
     case "EVENT_ENTRENCH":
     case "EVENT_REINFORCE":
       return [event.territoryId];

@@ -56,7 +56,7 @@ for (const map of maps) {
         const seated = Array.from({ length: ffa }, (_, seat) => FACTIONS[(turn + seat * (seed % 2 === 0 ? 1 : 5)) % FACTIONS.length]!);
         if (new Set(seated).size < ffa) continue;
         const personality = AI_PERSONALITIES[seed % AI_PERSONALITIES.length]!;
-        const result = simulateAiMatch({ map, layout, personalities: [personality], difficulties: [level], factions: seated, hazardSeed: mixSeeds(0xfac7, seed, turn), mutators: TOURNAMENT_MUTATORS, maxRounds: 40 });
+        const result = simulateAiMatch({ map, layout, personalities: [personality], difficulties: [level], factions: seated, hazardSeed: mixSeeds(0xfac7, seed, turn), mutators: { ...TOURNAMENT_MUTATORS, cards: process.argv.includes("--cards") }, maxRounds: 40 });
         games += 1;
         rounds += result.rounds;
         if (result.winnerSpawnSlot === null) draws += 1;
@@ -77,7 +77,7 @@ for (const map of maps) {
         if (a === b) continue;
         for (let seed = 0; seed < seeds; seed += 1) {
           const personality = AI_PERSONALITIES[seed % AI_PERSONALITIES.length]!;
-          const result = simulateAiMatch({ map, layout, personalities: [personality, personality], difficulties: [level, level], factions: [a, b], hazardSeed: mixSeeds(0xfac7, seed), mutators: TOURNAMENT_MUTATORS, maxRounds: 40 });
+          const result = simulateAiMatch({ map, layout, personalities: [personality, personality], difficulties: [level, level], factions: [a, b], hazardSeed: mixSeeds(0xfac7, seed), mutators: { ...TOURNAMENT_MUTATORS, cards: process.argv.includes("--cards") }, maxRounds: 40 });
           games += 1;
           rounds += result.rounds;
           if (result.winnerSpawnSlot === null) {

@@ -66,6 +66,10 @@ export const RULES = {
   militiaMarch: true,
   /** Troops on each starting territory. */
   startTroops: 6,
+  /** How cards are earned, in matches that have cards switched on. */
+  cardSource: "relief" as "landmark" | "supply" | "conquest" | "underdog" | "relief",
+  /** Playing a card uses one of the round's orders. */
+  cardCostsOrder: true,
 };
 
 export function doctrineOfFaction(faction: Faction | null | undefined): Doctrine {

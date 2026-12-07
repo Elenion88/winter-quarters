@@ -1,4 +1,5 @@
 import type {
+  CardPlay,
   EntrenchOrder,
   MapPing,
   MapPingKind,
@@ -10,7 +11,7 @@ import type {
   TerritoryId,
   TurnOrderPayload,
 } from "@winter-quarters/core-sim";
-import { ORDER_CAPS, RULES } from "@winter-quarters/core-sim";
+import { CARD_NUMBERS, CARDS, ORDER_CAPS, RULES } from "@winter-quarters/core-sim";
 
 export interface OrderDraft {
   readonly reinforcements: ReinforcementPlacement[];
@@ -21,6 +22,8 @@ export interface OrderDraft {
   readonly pendingMarchTroops: number;
   readonly reinforceBudget: number;
   readonly reinforceRemaining: number;
+  /** The card being played this round, if any. */
+  readonly card?: CardPlay | null;
 }
 
 export const PING_CAP = ORDER_CAPS.mapPings;
@@ -68,6 +71,38 @@ export function reinforcedCount(draft: OrderDraft, territoryId: TerritoryId): nu
   return draft.reinforcements.find((r) => r.territoryId === territoryId)?.troopCount ?? 0;
 }
 
+/** Orders spent so far: marches and trenches, plus the card when a card costs one. */
+export function ordersUsed(draft: OrderDraft): number {
+  return draft.tacticalOrders.length + (draft.card && RULES.cardCostsOrder ? 1 : 0);
+}
+
+/** A card that rides with a march goes back to the hand when that march is taken away. */
+function keepCard(draft: OrderDraft): OrderDraft {
+  const card = draft.card;
+  if (!card || CARDS[card.card].target !== "march") return draft;
+  const stillMarching = draft.tacticalOrders.some((order) => order.type === "march" && order.fromId === card.territoryId);
+  return stillMarching ? draft : { ...draft, card: null };
+}
+
+export function playCard(draft: OrderDraft, card: CardPlay): OrderDraft {
+  return { ...draft, card, selectedFromId: null, pendingMarchToId: null, pendingMarchTroops: 0 };
+}
+
+export function withdrawCard(draft: OrderDraft): OrderDraft {
+  if (!draft.card) return draft;
+  const levied = draft.card.card === "levy" ? draft.card.territoryId : null;
+  const next = { ...draft, card: null };
+  if (!levied) return next;
+  // A column that counted on the levy shrinks by as many, or is called off.
+  return {
+    ...next,
+    tacticalOrders: next.tacticalOrders.flatMap((order) => {
+      if (order.type !== "march" || order.fromId !== levied) return [order];
+      return order.troopCount > CARD_NUMBERS.levyTroops ? [{ ...order, troopCount: order.troopCount - CARD_NUMBERS.levyTroops }] : [];
+    }),
+  };
+}
+
 export function toPayload(
   draft: OrderDraft,
   playerId: PlayerId,
@@ -79,6 +114,7 @@ export function toPayload(
     reinforcements: draft.reinforcements,
     tacticalOrders: draft.tacticalOrders,
     mapPings: draft.mapPings,
+    ...(draft.card ? { cards: [draft.card] } : {}),
   };
 }
 
@@ -90,7 +126,8 @@ export function troopsAvailable(
   const tile = state.territories.find((t) => t.territoryId === territoryId);
   if (!tile) return 0;
   // Militia placed this round arrive before any column leaves, so they can march too.
-  const militia = RULES.militiaMarch ? reinforcedCount(draft, territoryId) : 0;
+  const levy = draft.card?.card === "levy" && draft.card.territoryId === territoryId ? CARD_NUMBERS.levyTroops : 0;
+  const militia = RULES.militiaMarch ? reinforcedCount(draft, territoryId) + levy : 0;
   return Math.max(0, tile.troopCount + militia - ORDER_CAPS.minGarrison);
 }
 
@@ -199,7 +236,7 @@ export function withdrawReinforcement(
     if (order.type !== "march" || order.fromId !== territoryId) return [order];
     return order.troopCount > take ? [{ ...order, troopCount: order.troopCount - take }] : [];
   });
-  return {
+  return keepCard({
     ...draft,
     tacticalOrders,
     reinforcements:
@@ -209,7 +246,7 @@ export function withdrawReinforcement(
           )
         : draft.reinforcements.filter((r) => r.territoryId !== territoryId),
     reinforceRemaining: draft.reinforceRemaining + take,
-  };
+  });
 }
 
 export function placeMapPing(
@@ -232,14 +269,15 @@ export function removeMapPing(draft: OrderDraft, territoryId: TerritoryId): Orde
 
 export function removeOrderAt(draft: OrderDraft, index: number): OrderDraft {
   if (index < 0 || index >= draft.tacticalOrders.length) return draft;
-  return {
+  return keepCard({
     ...draft,
     tacticalOrders: draft.tacticalOrders.filter((_, i) => i !== index),
-  };
+  });
 }
 
 export function removeLastOrder(draft: OrderDraft): OrderDraft {
   if (draft.pendingMarchToId || draft.selectedFromId) return cancelPendingMarch(draft);
+  if (draft.card) return withdrawCard(draft);
   if (draft.tacticalOrders.length > 0) {
     return { ...draft, tacticalOrders: draft.tacticalOrders.slice(0, -1) };
   }
@@ -259,8 +297,10 @@ export function removeLastOrder(draft: OrderDraft): OrderDraft {
 
 /** What still stops this draft from being sealed, in the player's words. Null when ready. */
 export function draftBlocker(draft: OrderDraft, orderCap: number): string | null {
-  if (draft.tacticalOrders.length > orderCap) {
-    return `You can give at most ${orderCap} orders this round.`;
+  if (ordersUsed(draft) > orderCap) {
+    return draft.card && draft.tacticalOrders.length <= orderCap
+      ? `A card uses one of your ${orderCap} orders. Remove an order or take the card back.`
+      : `You can give at most ${orderCap} orders this round.`;
   }
   if (draft.reinforceRemaining > 0) {
     const n = draft.reinforceRemaining;
@@ -273,6 +313,7 @@ export function draftBlocker(draft: OrderDraft, orderCap: number): string | null
 export function canUndo(draft: OrderDraft): boolean {
   return (
     draft.selectedFromId !== null ||
+    Boolean(draft.card) ||
     draft.tacticalOrders.length > 0 ||
     draft.reinforcements.length > 0 ||
     draft.mapPings.length > 0

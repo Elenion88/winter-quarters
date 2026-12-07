@@ -1,4 +1,4 @@
-import { fogBandsFor } from "@winter-quarters/core-sim";
+import { fogBandsFor, upcomingCard } from "@winter-quarters/core-sim";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   createMatchSession,
@@ -332,6 +332,7 @@ function LocalMatch(props: {
         onPlayAgain={props.onPlayAgain}
         recap={session.recap}
         honours={honours}
+        nextCard={upcomingCard(session.state)}
         teach={!shared && !session.options.tutorial}
         tutorial={session.options.tutorial === true}
       />

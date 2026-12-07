@@ -4107,3 +4107,90 @@ p.honour.down span {
 .btn.paper-btn:hover {
   background: rgba(60, 44, 20, 0.16);
 }
+
+/* --- Cards -------------------------------------------------------------------------------- */
+
+.card-hand {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hand-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 78px;
+  padding: 9px 11px;
+  border: 1px solid var(--paper-line);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, var(--paper), var(--paper-2));
+  color: var(--paper-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.hand-card strong {
+  font: 700 19px/1.1 var(--font-display);
+}
+
+.hand-card span {
+  color: var(--paper-dim);
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.hand-card.on {
+  border-color: var(--gold);
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 2px 0 rgba(0, 0, 0, 0.35);
+  transform: translateY(-2px);
+}
+
+.hand-card:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.order-chip.card-chip .icon:first-child {
+  color: var(--gold);
+}
+
+.pane-foot {
+  color: var(--ink-faint);
+  font-size: 13px;
+}
+
+.hand-pips {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
+.hand-pips i {
+  width: 7px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+.standing-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.card-tag {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font: 700 12px var(--font-ui);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}

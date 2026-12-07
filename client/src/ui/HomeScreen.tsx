@@ -57,7 +57,7 @@ const MODES: readonly { readonly id: PlayMode; readonly title: string; readonly 
 interface HomeScreenProps {
   readonly onStart: (options: SetupOptions) => void;
   readonly onQuickPlay: (mapId: CuratedMapId) => void;
-  readonly onCreateRoom: (options: { mapId: CuratedMapId; playerCount: number; wildernessFog: boolean }) => void;
+  readonly onCreateRoom: (options: { mapId: CuratedMapId; playerCount: number; wildernessFog: boolean; cards: boolean }) => void;
   readonly onJoinRoom: (code: string) => void;
   readonly notice?: string | null;
   /** A room code that arrived in an invite link. */
@@ -71,6 +71,8 @@ interface Saved {
   readonly humans: number;
   readonly faction: Faction;
   readonly fog: boolean;
+  /** Play with cards. On unless switched off. */
+  readonly cards?: boolean;
   readonly skill: AiDifficulty;
   /** The campaign battle last looked at. */
   readonly scenario?: string;
@@ -179,7 +181,7 @@ export function HomeScreen(props: HomeScreenProps) {
       return;
     }
     if (mode === "friends") {
-      props.onCreateRoom({ mapId: current.id, playerCount: seats, wildernessFog: choice.fog });
+      props.onCreateRoom({ mapId: current.id, playerCount: seats, wildernessFog: choice.fog, cards: choice.cards !== false });
       return;
     }
     props.onStart({
@@ -189,6 +191,7 @@ export function HomeScreen(props: HomeScreenProps) {
       humanCount: humans,
       humanFaction: choice.faction,
       wildernessFog: choice.fog,
+      cards: choice.cards !== false,
       aiDifficulty: choice.skill,
     });
   };
@@ -550,6 +553,21 @@ export function HomeScreen(props: HomeScreenProps) {
                         {mode === "pass_and_play"
                           ? "Rival strength beyond your borders shows only as Low, Med or High. The shared replay still shows every count."
                           : "Rival strength beyond your borders shows only as Low, Med or High."}
+                      </small>
+                    </span>
+                  </label>
+
+                  <label className="toggle">
+                    <input
+                      type="checkbox"
+                      checked={choice.cards !== false}
+                      onChange={(event) => update({ cards: event.target.checked })}
+                    />
+                    <span>
+                      <strong>Cards</strong>
+                      <small>
+                        One-shot advantages such as Sappers, Ambush and Levy. Everyone can see who holds what; nobody
+                        sees a card played until the orders are opened.
                       </small>
                     </span>
                   </label>
