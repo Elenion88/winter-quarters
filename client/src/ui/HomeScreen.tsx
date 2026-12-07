@@ -13,7 +13,8 @@ import {
 import { useMemo, useState } from "react";
 import type { SetupOptions, TableSize } from "../game/matchSession";
 import { FACTION_THEMES } from "../theme/factions";
-import { FieldGuide, type GuideTab } from "./FieldGuide";
+import { TUTORIAL_HAZARD_SEED } from "./Coach";
+import { FieldGuide, hasSeenTutorial, type GuideTab } from "./FieldGuide";
 import { Icon, type IconName } from "./icons";
 import { MapThumb } from "./MapThumb";
 import { normalizeRoomCode } from "./OnlineLobby";
@@ -164,6 +165,20 @@ export function HomeScreen(props: HomeScreenProps) {
     });
   };
 
+  const [newcomer] = useState(() => !hasSeenTutorial());
+  const startTutorial = () =>
+    props.onStart({
+      mode: "solo",
+      mapId: "the-crossing",
+      playerCount: 2,
+      humanCount: 1,
+      humanFaction: choice.faction,
+      wildernessFog: false,
+      aiDifficulty: "easy",
+      hazardSeed: TUTORIAL_HAZARD_SEED,
+      tutorial: true,
+    });
+
   const startLabel =
     mode === "quick" ? "Find a table" : mode === "friends" ? "Open a room" : "Start the campaign";
   const summary =
@@ -183,15 +198,36 @@ export function HomeScreen(props: HomeScreenProps) {
             <p className="brand">Secret orders · no dice · one long winter</p>
             <h1>Frost</h1>
           </div>
-          <button type="button" className="btn ghost" onClick={() => setGuide("rules")}>
-            <Icon name="help" /> How to play
-          </button>
+          <div className="home-head-actions">
+            {!newcomer && (
+              <button type="button" className="btn ghost" onClick={startTutorial}>
+                <Icon name="flag" /> Tutorial
+              </button>
+            )}
+            <button type="button" className="btn ghost" onClick={() => setGuide("rules")}>
+              <Icon name="help" /> How to play
+            </button>
+          </div>
         </header>
 
         {props.notice && (
           <p className="banner error" role="alert">
             {props.notice}
           </p>
+        )}
+
+        {newcomer && !props.inviteCode && (
+          <section className="invite paper">
+            <div>
+              <p className="kicker">New to Frost?</p>
+              <p>
+                Learn by playing. A guided first battle against an easy rival, about <strong>three minutes</strong>.
+              </p>
+            </div>
+            <button type="button" className="btn primary" onClick={startTutorial}>
+              <Icon name="play" /> Play the tutorial
+            </button>
+          </section>
         )}
 
         {props.inviteCode && (

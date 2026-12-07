@@ -27,6 +27,7 @@ import { useReplay } from "../game/useReplay";
 import { MapView, type DraftArrow, type MapViewHandle, type TargetKind } from "../map/MapView";
 import { FACTION_THEMES } from "../theme/factions";
 import { FieldGuide, hasSeenTutorial, markTutorialSeen, type GuideTab } from "./FieldGuide";
+import { Coach } from "./Coach";
 import { Icon } from "./icons";
 import { ReplayPanel, StatusPanel, TurnClock, VictoryPanel, type RematchState } from "./MatchPanels";
 import { EmoteBar, EmoteFeed, type EmoteFlashView } from "./Emotes";
@@ -110,6 +111,8 @@ export interface MatchScreenProps {
   readonly emotes?: { readonly flashes: readonly EmoteFlashView[]; readonly send: (emote: Emote) => void };
   /** Open the rules the first time someone plays. */
   readonly teach?: boolean;
+  /** The guided first battle: show the coach. */
+  readonly tutorial?: boolean;
   /** Friends tables: ask the AI to play this round for a commander who is away. */
   readonly onCover?: (playerId: PlayerId) => void;
   /** Friends tables: the room code and link that bring a commander back to this table. */
@@ -129,6 +132,7 @@ export function MatchScreen(props: MatchScreenProps) {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [muted, setMuted] = useState(isMuted);
   const [rewatch, setRewatch] = useState(false);
+  const [coach, setCoach] = useState<{ read: number; done: boolean }>({ read: 0, done: false });
 
   const closeGuide = () => {
     markTutorialSeen();
@@ -502,6 +506,22 @@ export function MatchScreen(props: MatchScreenProps) {
             <EmoteFeed flashes={props.emotes.flashes} standings={standings} />
             {mode !== "curtain" && <EmoteBar onSend={props.emotes.send} />}
           </>
+        )}
+        {props.tutorial && !coach.done && !anySheet && (
+          <Coach
+            round={state.roundNumber}
+            mode={replaying ? "replay" : mode === "planning" ? "planning" : "other"}
+            draft={props.draft}
+            planning={planning}
+            read={coach.read}
+            onNext={() => setCoach((c) => ({ ...c, read: c.read + 1 }))}
+            onSkip={() => {
+              markTutorialSeen();
+              setCoach((c) => ({ ...c, done: true }));
+            }}
+            goalRule={goal.rule}
+            yourName={yourTheme?.label ?? "this army"}
+          />
         )}
         <ToastStack toaster={toaster} />
       </main>

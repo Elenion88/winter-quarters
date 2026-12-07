@@ -84,6 +84,8 @@ export interface SetupOptions {
   readonly wildernessFog?: boolean;
   /** How well the AI commanders play. Defaults to "normal". */
   readonly aiDifficulty?: AiDifficulty;
+  /** The guided first battle: a coach card follows the player through the opening rounds. */
+  readonly tutorial?: boolean;
 }
 
 /**

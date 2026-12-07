@@ -3194,3 +3194,110 @@ kbd {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ==========================================================================================
+   Tutorial coach
+   ========================================================================================== */
+
+.coach {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  bottom: 12px;
+  z-index: 7;
+  display: flex;
+  gap: 12px;
+  width: min(460px, calc(100% - 24px));
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.45),
+    0 0 0 2px var(--gold);
+  animation: rise 0.28s ease-out both;
+}
+
+.coach-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #2a3d55;
+  color: var(--gold);
+  font-size: 20px;
+}
+
+.coach-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.coach h3 {
+  margin: 1px 0 3px;
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1.15;
+}
+
+.coach p:not(.kicker) {
+  font-size: 14px;
+  line-height: 1.38;
+}
+
+.coach-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.coach-skip {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--paper-dim);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.coach-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #7d5a10;
+  font-size: 13px;
+  font-weight: 700;
+  animation: beat 1.6s ease-in-out infinite;
+}
+
+.match.compact .coach {
+  bottom: 8px;
+  padding: 10px 12px;
+}
+
+.match.compact .coach h3 {
+  font-size: 18px;
+}
+
+.match.compact .coach p:not(.kicker) {
+  font-size: 13px;
+}
+
+.home-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coach,
+  .coach-wait {
+    animation: none;
+  }
+}

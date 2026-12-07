@@ -69,7 +69,7 @@ export default function App() {
       key={matchNo}
       session={session}
       setSession={setSession}
-      onPlayAgain={() => start(session.options)}
+      onPlayAgain={() => start({ ...session.options, tutorial: false })}
     />
   );
 }
@@ -153,7 +153,8 @@ function LocalMatch(props: {
         }}
         onPlayAgain={props.onPlayAgain}
         recap={session.recap}
-        teach={!shared}
+        teach={!shared && !session.options.tutorial}
+        tutorial={session.options.tutorial === true}
       />
       {session.screen === "pass_curtain" && passSeat && (
         <PassCurtain
