@@ -86,6 +86,10 @@ export interface SetupOptions {
   readonly aiDifficulty?: AiDifficulty;
   /** The guided first battle: a coach card follows the player through the opening rounds. */
   readonly tutorial?: boolean;
+  /** A campaign battle: its id, for medals and the record. */
+  readonly scenarioId?: string;
+  /** Campaign handicap: extra troops on every rival starting territory. */
+  readonly rivalHeadStart?: number;
 }
 
 /**
@@ -151,7 +155,15 @@ export function createMatchSession(options: SetupOptions): MatchSession {
       faction: seat?.faction ?? p.faction,
     };
   });
-  const patched: MatchState = { ...state, players };
+  const headStart = options.rivalHeadStart ?? 0;
+  const rivals = new Set(seats.filter((s) => s.controlledBy === "bot").map((s) => s.playerId));
+  const territories =
+    headStart > 0
+      ? state.territories.map((t) =>
+          t.ownerId && rivals.has(t.ownerId) ? { ...t, troopCount: t.troopCount + headStart } : t,
+        )
+      : state.territories;
+  const patched: MatchState = { ...state, players, territories };
 
   const humanSeatOrder = seats.filter((s) => s.controlledBy === "human").map((s) => s.playerId);
   const firstHuman = humanSeatOrder[0]!;

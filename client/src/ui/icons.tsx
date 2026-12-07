@@ -139,6 +139,31 @@ export const GLYPHS = {
       <circle cx="0" cy="8.2" r="1.5" {...solid} />
     </g>
   ),
+  music: (
+    <g>
+      <path {...line} d="M-4 6.5 V-7 L7 -9.5 V4" />
+      <ellipse {...solid} cx="-6.6" cy="6.6" rx="3" ry="2.3" />
+      <ellipse {...solid} cx="4.4" cy="4.1" rx="3" ry="2.3" />
+    </g>
+  ),
+  medal: (
+    <g>
+      <path {...line} d="M-5 -10 L-1.5 -2.5 M5 -10 L1.5 -2.5" />
+      <circle {...line} cx="0" cy="3.5" r="6" />
+      <circle {...solid} cx="0" cy="3.5" r="2.2" />
+    </g>
+  ),
+  bell: (
+    <g>
+      <path {...line} d="M-7 5.5 C-5 3.5 -5.5 -1 -5 -3 A5 5 0 0 1 5 -3 C5.5 -1 5 3.5 7 5.5 Z" />
+      <path {...line} d="M-1.8 8.8 A2 2 0 0 0 1.8 8.8 M0 -9.6 V-8" />
+    </g>
+  ),
+  download: (
+    <g>
+      <path {...line} d="M0 -9 V3.5 M-4.5 -0.5 L0 4 L4.5 -0.5 M-8 8.5 H8" />
+    </g>
+  ),
   sound: (
     <g>
       <path {...solid} d="M-9.5 -3.2 H-5.5 L-0.5 -8 V8 L-5.5 3.2 H-9.5 Z" />

@@ -209,6 +209,8 @@ export function VictoryPanel(props: {
   /** Several people share this screen: announce the winner by name rather than "you". */
   readonly shared: boolean;
   readonly onPlayAgain?: () => void;
+  /** A campaign medal or a rating change, shown under the headline. */
+  readonly honours?: ReactNode;
   readonly onExit: () => void;
   readonly exitLabel: string;
 }) {
@@ -234,6 +236,7 @@ export function VictoryPanel(props: {
           <p className="victory-why">{victoryReason(props.state, props.goal, winner, rivalsLeft)}</p>
         </div>
       </div>
+      {props.honours}
       <StandingsTable
         standings={props.standings}
         goal={props.goal}

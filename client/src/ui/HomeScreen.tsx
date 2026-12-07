@@ -10,14 +10,18 @@ import {
   type CuratedMapId,
   type Faction,
 } from "@winter-quarters/core-sim";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { CAMPAIGN, MEDAL_NAMES, scenarioOptions } from "../game/campaign";
 import type { SetupOptions, TableSize } from "../game/matchSession";
+import { loadProfile, rankTitle, unlockedCount } from "../game/profile";
+import { installState, onInstallChange, promptInstall } from "../net/push";
 import { FACTION_THEMES } from "../theme/factions";
 import { TUTORIAL_HAZARD_SEED } from "./Coach";
 import { FieldGuide, hasSeenTutorial, type GuideTab } from "./FieldGuide";
 import { Icon, type IconName } from "./icons";
 import { MapThumb } from "./MapThumb";
 import { normalizeRoomCode } from "./OnlineLobby";
+import { ProfileSheet } from "./ProfileSheet";
 import { useLayout } from "./useLayout";
 
 const MAP_BLURBS: Record<CuratedMapId, string> = {
@@ -35,10 +39,11 @@ const SKILLS: Record<AiDifficulty, { readonly title: string; readonly blurb: str
   hard: { title: "General", blurb: "Weighs what you are likely to do before it moves. Hard to beat." },
 };
 
-type PlayMode = "solo" | "pass_and_play" | "friends" | "quick";
+type PlayMode = "campaign" | "solo" | "pass_and_play" | "friends" | "quick";
 
 const MODES: readonly { readonly id: PlayMode; readonly title: string; readonly blurb: string; readonly icon: IconName }[] = [
-  { id: "solo", title: "Solo", blurb: "You against AI commanders. The best way to learn.", icon: "soldier" },
+  { id: "campaign", title: "Campaign", blurb: "The Winter War: eight battles, each harder, with medals to earn.", icon: "medal" },
+  { id: "solo", title: "Skirmish", blurb: "You against AI commanders, on any map, at any skill.", icon: "soldier" },
   { id: "pass_and_play", title: "Pass & Play", blurb: "One device passed around the table. Orders stay secret.", icon: "share" },
   { id: "friends", title: "Friends online", blurb: "Everyone on their own device with a room code. No clock.", icon: "signal" },
   { id: "quick", title: "Quick match", blurb: "A live 4-commander table with 35-second turns.", icon: "clock" },
@@ -62,13 +67,15 @@ interface Saved {
   readonly faction: Faction;
   readonly fog: boolean;
   readonly skill: AiDifficulty;
+  /** The campaign battle last looked at. */
+  readonly scenario?: string;
   /** Saves from before fog became the default carry no version and start with fog on. */
   readonly fogVersion?: number;
 }
 
 const SAVE_KEY = "wq-setup";
 const DEFAULTS: Saved = {
-  mode: "solo",
+  mode: "campaign",
   mapId: "the-crossing",
   seats: 3,
   humans: 2,
@@ -123,6 +130,18 @@ export function HomeScreen(props: HomeScreenProps) {
   const [choice, setChoice] = useState<Saved>(loadSaved);
   const [joinCode, setJoinCode] = useState(props.inviteCode ?? "");
   const [guide, setGuide] = useState<GuideTab | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [install, setInstall] = useState(installState);
+  const [installHelp, setInstallHelp] = useState(false);
+  useEffect(() => onInstallChange(() => setInstall(installState())), []);
+  const [profile] = useState(loadProfile);
+  const open = unlockedCount(profile);
+  const scenarioIndex = Math.min(
+    open - 1,
+    Math.max(0, choice.scenario ? CAMPAIGN.findIndex((s) => s.id === choice.scenario) : open - 1),
+  );
+  const scenario = CAMPAIGN[scenarioIndex]!;
+  const earned = profile.campaign[scenario.id];
 
   const maps = useMemo(() => CURATED_MAP_IDS.map((id) => ({ id, map: loadCuratedMap(id), sizes: tableSizes(id) })), []);
   const current = maps.find((entry) => entry.id === choice.mapId) ?? maps[0]!;
@@ -146,6 +165,10 @@ export function HomeScreen(props: HomeScreenProps) {
       : `Conquest: hold ${Math.ceil(current.map.territories.length * CONQUEST_THRESHOLD_RATIO)} of ${current.map.territories.length} territories.`;
 
   const start = () => {
+    if (mode === "campaign") {
+      props.onStart(scenarioOptions(scenario, choice.faction));
+      return;
+    }
     if (mode === "quick") {
       if (quickReady) props.onQuickPlay(current.id);
       return;
@@ -180,9 +203,17 @@ export function HomeScreen(props: HomeScreenProps) {
     });
 
   const startLabel =
-    mode === "quick" ? "Find a table" : mode === "friends" ? "Open a room" : "Start the campaign";
+    mode === "campaign"
+      ? "Start the battle"
+      : mode === "quick"
+        ? "Find a table"
+        : mode === "friends"
+          ? "Open a room"
+          : "Start the match";
   const summary =
-    mode === "quick"
+    mode === "campaign"
+      ? `Battle ${scenarioIndex + 1} of ${CAMPAIGN.length} · ${scenario.title}`
+      : mode === "quick"
       ? `${current.map.name} · 4 commanders · live`
       : `${current.map.name} · ${seats} commanders${mode === "pass_and_play" ? ` (${humans} people${seats > humans ? `, ${seats - humans} AI` : ""})` : mode === "solo" ? ` (you + ${seats - 1} ${SKILLS[choice.skill].title} AI)` : ""}`;
 
@@ -199,6 +230,21 @@ export function HomeScreen(props: HomeScreenProps) {
             <h1>Frost</h1>
           </div>
           <div className="home-head-actions">
+            {install !== "none" && (
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  if (install === "prompt") void promptInstall();
+                  else setInstallHelp((shown) => !shown);
+                }}
+              >
+                <Icon name="download" /> Install
+              </button>
+            )}
+            <button type="button" className="btn ghost" onClick={() => setProfileOpen(true)}>
+              <Icon name="medal" /> {rankTitle(profile)}
+            </button>
             {!newcomer && (
               <button type="button" className="btn ghost" onClick={startTutorial}>
                 <Icon name="flag" /> Tutorial
@@ -209,6 +255,13 @@ export function HomeScreen(props: HomeScreenProps) {
             </button>
           </div>
         </header>
+
+        {installHelp && (
+          <p className="banner info" role="status">
+            To put Frost on your Home Screen: tap the Share button in Safari, then <strong>Add to Home Screen</strong>. It
+            opens full screen, and notifications for your tables work from there.
+          </p>
+        )}
 
         {props.notice && (
           <p className="banner error" role="alert">
@@ -272,6 +325,67 @@ export function HomeScreen(props: HomeScreenProps) {
               </div>
             </section>
 
+            {mode === "campaign" && (
+              <section className="panel briefing">
+                <h2>
+                  <span className="step-no">3</span> Your orders
+                </h2>
+                <div className="briefing-head">
+                  <span className="map-thumb-wrap">
+                    <MapThumb map={maps.find((entry) => entry.id === scenario.mapId)!.map} />
+                  </span>
+                  <div>
+                    <p className="kicker">
+                      Battle {scenarioIndex + 1} · {maps.find((entry) => entry.id === scenario.mapId)!.map.name}
+                    </p>
+                    <h3>{scenario.title}</h3>
+                    <p className="briefing-facts">
+                      {scenario.commanders - 1} {SKILLS[scenario.skill].title} {scenario.commanders === 2 ? "rival" : "rivals"}
+                      {scenario.fog ? " · Wilderness Fog" : ""}
+                      {scenario.rivalHeadStart ? ` · rivals start ${scenario.rivalHeadStart} stronger` : ""}
+                    </p>
+                  </div>
+                </div>
+                <p className="briefing-text">{scenario.briefing}</p>
+                <ul className="medal-targets">
+                  <li className={earned && earned.medal >= 3 ? "medal-row gold got" : "medal-row gold"}>
+                    <Icon name="medal" /> <strong>Gold</strong> Win by round {scenario.gold}
+                  </li>
+                  <li className={earned && earned.medal >= 2 ? "medal-row silver got" : "medal-row silver"}>
+                    <Icon name="medal" /> <strong>Silver</strong> Win by round {scenario.silver}
+                  </li>
+                  <li className={earned ? "medal-row bronze got" : "medal-row bronze"}>
+                    <Icon name="medal" /> <strong>Bronze</strong> Win the war
+                  </li>
+                </ul>
+                {earned && (
+                  <p className="panel-note">
+                    Your best: {MEDAL_NAMES[earned.medal]}, won in {earned.bestRounds} {earned.bestRounds === 1 ? "round" : "rounds"}.
+                  </p>
+                )}
+                <div className="field">
+                  <span className="field-label">Your colors</span>
+                  <div className="faction-row" role="radiogroup" aria-label="Faction colors">
+                    {FACTIONS.map((faction) => (
+                      <button
+                        key={faction}
+                        type="button"
+                        role="radio"
+                        aria-checked={choice.faction === faction}
+                        aria-label={FACTION_THEMES[faction].label}
+                        title={FACTION_THEMES[faction].label}
+                        className={choice.faction === faction ? "faction-dot on" : "faction-dot"}
+                        style={{ ["--c" as string]: FACTION_THEMES[faction].banner }}
+                        onClick={() => update({ faction })}
+                      />
+                    ))}
+                    <span className="field-note">{FACTION_THEMES[choice.faction].label}</span>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {mode !== "campaign" && (
             <section className="panel">
               <h2>
                 <span className="step-no">3</span> Set the table
@@ -386,6 +500,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 </>
               )}
             </section>
+            )}
 
             <section className="panel join-panel">
               <h2>Have a room code?</h2>
@@ -412,6 +527,47 @@ export function HomeScreen(props: HomeScreenProps) {
             </section>
           </div>
 
+          {mode === "campaign" && (
+            <section className="panel map-panel">
+              <h2>
+                <span className="step-no">2</span> The Winter War
+              </h2>
+              <ol className="scenario-list" role="radiogroup" aria-label="Campaign battle">
+                {CAMPAIGN.map((item, index) => {
+                  const locked = index >= open;
+                  const result = profile.campaign[item.id];
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={index === scenarioIndex}
+                        disabled={locked}
+                        className={index === scenarioIndex ? "scenario-card on" : "scenario-card"}
+                        onClick={() => update({ scenario: item.id })}
+                      >
+                        <span className="scenario-no">{locked ? <Icon name="lock" /> : index + 1}</span>
+                        <span className="scenario-text">
+                          <strong>{item.title}</strong>
+                          <span>{locked ? "Win the battle before it to open this one." : item.tagline}</span>
+                        </span>
+                        {result && (
+                          <span
+                            className={`scenario-medal ${["", "bronze", "silver", "gold"][result.medal]}`}
+                            title={`${MEDAL_NAMES[result.medal]} medal`}
+                          >
+                            <Icon name="medal" title={`${MEDAL_NAMES[result.medal]} medal`} />
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          )}
+
+          {mode !== "campaign" && (
           <section className="panel map-panel">
             <h2>
               <span className="step-no">2</span> Choose a battlefield
@@ -440,6 +596,7 @@ export function HomeScreen(props: HomeScreenProps) {
               ))}
             </div>
           </section>
+          )}
         </div>
       </div>
 
@@ -455,6 +612,7 @@ export function HomeScreen(props: HomeScreenProps) {
         </div>
       </div>
 
+      <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} profile={profile} />
       <FieldGuide tab={guide} onTab={setGuide} onClose={() => setGuide(null)} showKeyboard={layout === "wide"} />
     </div>
   );

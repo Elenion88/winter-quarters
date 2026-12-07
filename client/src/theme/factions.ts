@@ -96,3 +96,90 @@ export const REGION_FILLS = [
   "#c8c6a8",
   "#d5c7a0",
 ] as const;
+
+// --- Shapes: telling factions apart without colour -----------------------------------
+
+const SHAPES_KEY = "frost-shapes";
+
+export function shapesOn(): boolean {
+  try {
+    return localStorage.getItem(SHAPES_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Give every faction its own token shape, for players who cannot rely on colour. */
+export function setShapesOn(value: boolean): void {
+  try {
+    localStorage.setItem(SHAPES_KEY, value ? "1" : "0");
+  } catch {
+    /* ignore quota / private mode */
+  }
+  applyShapesClass();
+}
+
+export function applyShapesClass(): void {
+  if (typeof document === "undefined") return;
+  document.documentElement.classList.toggle("shapes", shapesOn());
+}
+
+export const FACTION_SHAPE_NAMES: Record<Faction, string> = {
+  continental_navy: "circle",
+  royal_crimson: "square",
+  hessian_emerald: "diamond",
+  bourbon_ivory: "hexagon",
+  frontier_ochre: "shield",
+  burgundy_guard: "star",
+};
+
+function polygon(points: readonly (readonly [number, number])[], r: number): string {
+  return `${points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${(x * r).toFixed(3)} ${(y * r).toFixed(3)}`).join(" ")} Z`;
+}
+
+function ring(count: number, radius: (index: number) => number, turn = -Math.PI / 2): [number, number][] {
+  return Array.from({ length: count }, (_, i) => {
+    const angle = turn + (i * Math.PI * 2) / count;
+    return [Math.cos(angle) * radius(i), Math.sin(angle) * radius(i)];
+  });
+}
+
+/**
+ * The outline of a faction's token, centred on the origin and about `r` in radius. Each has
+ * roughly the same area as the circle, so no army looks bigger than another.
+ */
+export function factionShapePath(faction: Faction, r: number): string {
+  switch (faction) {
+    case "royal_crimson":
+      return polygon(
+        [
+          [-0.9, -0.9],
+          [0.9, -0.9],
+          [0.9, 0.9],
+          [-0.9, 0.9],
+        ],
+        r,
+      );
+    case "hessian_emerald":
+      return polygon(ring(4, () => 1.3), r);
+    case "bourbon_ivory":
+      return polygon(ring(6, () => 1.1, 0), r);
+    case "frontier_ochre":
+      return polygon(
+        [
+          [-0.95, -0.95],
+          [0.95, -0.95],
+          [0.95, 0.25],
+          [0, 1.25],
+          [-0.95, 0.25],
+        ],
+        r,
+      );
+    case "burgundy_guard":
+      return polygon(ring(16, (i) => (i % 2 === 0 ? 1.22 : 0.96)), r);
+    default: {
+      const k = r;
+      return `M${-k} 0 A${k} ${k} 0 1 0 ${k} 0 A${k} ${k} 0 1 0 ${-k} 0 Z`;
+    }
+  }
+}

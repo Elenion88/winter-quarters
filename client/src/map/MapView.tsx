@@ -42,6 +42,10 @@ export interface MapViewHandle {
 
 interface MapViewProps {
   readonly ref?: Ref<MapViewHandle>;
+  /** Moving weather and water on the board. */
+  readonly effects?: boolean;
+  /** Draw each faction's tokens in its own shape. */
+  readonly shapes?: boolean;
   readonly map: MapGraph;
   readonly state: MatchState;
   /** The commander looking at the map, for "You" wording in the hover card. */
@@ -497,6 +501,8 @@ export function MapView(props: MapViewProps) {
               fogBands={props.fogBands}
               replayFx={props.replayFx}
               u={u}
+              effects={props.effects}
+              shapes={props.shapes}
             />
           </g>
         )}

@@ -1,8 +1,11 @@
 import { playerHoldsCommandArsenal, tacticalOrderCap, type MapPing, type PlayerId } from "@winter-quarters/core-sim";
 import { useEffect, useMemo, useState } from "react";
+import { recordMatch } from "../game/profile";
 import { draftBlocker, emptyDraft, toPayload, type OrderDraft } from "../game/orderDraft";
 import {
   coverSeat,
+  disableNotifications,
+  enableNotifications,
   finishOnlineReplay,
   leaveOnline,
   lockOnlineOrders,
@@ -11,9 +14,11 @@ import {
   type OnlineSnapshot,
   type TableModel,
 } from "../net/onlineTable";
+import { pushState } from "../net/push";
 import { presentTable } from "../net/tableState";
 import { FACTION_THEMES } from "../theme/factions";
 import type { RematchState } from "./MatchPanels";
+import { Icon } from "./icons";
 import { MatchScreen, type MatchMode, type RoundRecord } from "./MatchScreen";
 import type { SeatStatus } from "./Scoreboard";
 
@@ -70,6 +75,7 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly table: Table
         pending: seat.controlledBy === "human" && !seat.locked && fielded,
         away: seat.away === true,
         coverable: seat.coverable === true,
+        rating: seat.rating ?? null,
       });
     }
     return status;
@@ -99,6 +105,44 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly table: Table
   }, [yourMove]);
 
   const friends = view.deadline === null;
+
+  // The war is decided: add it to this device's record, once.
+  const decided = table.screen === "victory" && view.winnerId !== null;
+  const change = view.ratingChange ?? null;
+  useEffect(() => {
+    if (!decided) return;
+    const stamp = `frost-recorded:${view.matchId}:${view.token}`;
+    try {
+      if (sessionStorage.getItem(stamp)) return;
+      sessionStorage.setItem(stamp, "1");
+    } catch {
+      /* without storage a reload may count the war twice; better than not at all */
+    }
+    recordMatch({
+      kind: "online",
+      mapId: view.mapId,
+      commanders: view.seats.length,
+      won: view.winnerId === you,
+      rounds: view.recap?.rounds ?? view.roundNumber - 1,
+      detail: friends ? "Friends table" : "Quick match",
+      rating: change?.after,
+      ratingChange: change ? change.after - change.before : undefined,
+    });
+  }, [decided]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const honours = change ? (
+    <p className={change.after >= change.before ? "honour up" : "honour down"}>
+      <Icon name="chart" /> Online rating <strong>{change.after}</strong>
+      <span>
+        {change.after >= change.before ? "+" : "−"}
+        {Math.abs(change.after - change.before)}
+      </span>
+    </p>
+  ) : null;
+  const notifications = useMemo(
+    () => (friends ? { state: pushState(), enable: enableNotifications, disable: disableNotifications } : undefined),
+    [friends],
+  );
   const emotes = useMemo(() => ({ flashes: snap.emotes, send: sendEmote }), [snap.emotes]);
 
   const last = table.lastRound;
@@ -144,6 +188,8 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly table: Table
         onLeave: leaveOnline,
       }}
       recap={view.recap ?? null}
+      honours={honours}
+      notifications={notifications}
       rematch={rematch}
       emotes={emotes}
       teach

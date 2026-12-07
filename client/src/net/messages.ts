@@ -24,6 +24,8 @@ export interface PublicSeat {
   readonly away?: boolean;
   /** Away long enough that anyone may ask the AI to play this round for them. */
   readonly coverable?: boolean;
+  /** Online rating of whoever sits here, when their device has identified itself. */
+  readonly rating?: number | null;
 }
 
 export interface PublicPing {
@@ -66,6 +68,10 @@ export interface PlayerView {
   readonly recap?: MatchRecap | null;
   /** Seats that have asked for a rematch after the war. */
   readonly rematchVotes?: readonly PlayerId[];
+  /** Once the war is decided: how it moved your online rating, if the table was rated. */
+  readonly ratingChange?: { readonly before: number; readonly after: number } | null;
+  /** This seat will get a push notification when the table needs its commander. */
+  readonly notifying?: boolean;
 }
 
 export type ClientMessage =
@@ -84,6 +90,8 @@ export type ClientMessage =
   | { readonly type: "leave" }
   | { readonly type: "cover"; readonly playerId: PlayerId }
   | { readonly type: "emote"; readonly emote: Emote }
+  | { readonly type: "identify"; readonly key: string }
+  | { readonly type: "push"; readonly subscription: unknown }
   | { readonly type: "rematch" };
 
 export type ServerMessage =

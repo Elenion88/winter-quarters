@@ -3,11 +3,11 @@ import { parseMapGraph } from "../map-graph.js";
 import { expectOk } from "../testing/parse.js";
 import {
   CURATED_MAP_IDS,
-  LEGACY_MAP_IDS,
   getRawCuratedMap,
   loadAllCuratedMaps,
   loadCuratedMap,
 } from "./catalog.js";
+import { LEGACY_MAP_IDS, loadLegacyMap } from "./legacy.js";
 import { validateCuratedMap } from "./validate-curated.js";
 
 function pointInPolygon(
@@ -30,7 +30,7 @@ describe("curated launch maps", () => {
   it("offers the painted maps and keeps the first boards loadable", () => {
     expect([...CURATED_MAP_IDS]).toEqual(["the-crossing", "horseshoe-bay", "three-sisters", "iron-pass", "four-winds", "great-lake"]);
     expect(loadAllCuratedMaps()).toHaveLength(6);
-    for (const id of LEGACY_MAP_IDS) expect(loadCuratedMap(id).id).toBe(id);
+    for (const id of LEGACY_MAP_IDS) expect(loadLegacyMap(id).id).toBe(id);
   });
 
   it.each([...CURATED_MAP_IDS])("%s parses, connects, and has balanced spawns", (mapId) => {
@@ -56,20 +56,20 @@ describe("curated launch maps", () => {
   });
 
   it("keeps Frozen Frontier at 32 territories for 6-player chaos", () => {
-    const map = loadCuratedMap("frozen-frontier");
+    const map = loadLegacyMap("frozen-frontier");
     expect(map.territories).toHaveLength(32);
     expect(map.spawnLayouts.some((layout) => layout.playerCount === 6)).toBe(true);
   });
 
   it("keeps Hudson Narrows as a 24-tile corridor with 2p and 4p spawns", () => {
-    const map = loadCuratedMap("hudson-narrows");
+    const map = loadLegacyMap("hudson-narrows");
     expect(map.territories).toHaveLength(24);
     expect(map.spawnLayouts.some((layout) => layout.playerCount === 2)).toBe(true);
     expect(map.spawnLayouts.some((layout) => layout.playerCount === 4)).toBe(true);
   });
 
   it("puts four landmarks on Star-Fort Crossroads", () => {
-    const map = loadCuratedMap("star-fort-crossroads");
+    const map = loadLegacyMap("star-fort-crossroads");
     const landmarks = map.territories.filter((territory) => territory.landmark !== "none");
     expect(landmarks).toHaveLength(4);
   });

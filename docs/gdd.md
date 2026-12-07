@@ -357,3 +357,32 @@ Two columns that meet on a bridge no longer both take the river penalty; it canc
   ends a war. Friends seats are held for 72 hours. After a minute away, anyone at the table
   may ask the AI to cover the absent commander's round. Arriving with the room code after the
   war has begun seats you where a commander is missing and retires the old device's key.
+
+## Feel, campaign and staying power revision (Dec 2026)
+
+- **Score and wind.** `client/src/game/music.ts` synthesises the music in the browser: one
+  D minor progression played by layers (strings, bass, a plucked melody, and for the replay a
+  fife, a field drum and low strings). A mood (`menu`, `planning`, `replay`, `victory`,
+  `defeat`) only changes the mix, so the replay tightens the same piece. A wind bed rises with
+  the weather on the board. Sound and music have separate switches in the match menu.
+- **The living board.** Open rivers flow, a Deep Freeze turns them to ice as it arrives,
+  blizzard snow drifts across the tiles it seals, captured land changes colour as a wash, and
+  a canvas over the map (`ui/Atmosphere.tsx`) carries snowfall and cloud shadow. One switch
+  ("Moving weather and water") turns all of it off; reduced-motion users never see it.
+- **Campaign.** The Winter War (`client/src/game/campaign.ts`) is eight solo battles on the
+  six maps, each unlocked by winning the one before. Any win is bronze; silver and gold are
+  round targets taken from simulated games. The last battle is a General with a two-troop
+  head start on every camp.
+- **Record.** `client/src/game/profile.ts` keeps battles, wins, streak, medals, a rank and
+  the last thirty matches on the device.
+- **Online rating.** A device identifies itself with a random key it keeps; the server stores
+  only a hash. A finished war between two or more identified people is rated as Elo between
+  every pair (`server/src/ratings.ts`, saved to `DATA_DIR/ratings.json`). Ratings show on the
+  scoreboard and the change shows on the result screen.
+- **Notifications and install.** Friends tables can send a web push when a round opens, when
+  you are the last commander owed, and when the war ends (`server/src/push.ts`; signing keys
+  in `DATA_DIR/vapid.json`). Subscriptions may only point at the real browser push services.
+  The home screen offers Install where the browser supports it, and explains the iPhone route.
+- **Loading and access.** The retired maps no longer ship to the browser and the match
+  screen loads as its own file, so the first load is about half what it was. A menu switch
+  gives every army its own token shape for players who cannot rely on colour.

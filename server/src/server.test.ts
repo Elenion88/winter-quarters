@@ -480,6 +480,113 @@ describe("multiplayer server", () => {
     expect(error.type === "error" ? error.message : "").toMatch(/round number/);
   });
 
+  it("rates a finished war between commanders whose devices identified themselves", async () => {
+    let table: AuthoritativeMatch | null = null;
+    const server = await listen({ onMatch: (match) => (table = match) });
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "identify", key: "device-key-of-commander-a" });
+    b.send({ type: "identify", key: "device-key-of-commander-b" });
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    const viewA = await a.state();
+    const viewB = await b.state();
+    expect(viewA.seats.every((seat) => seat.rating === 1000)).toBe(true);
+    expect(viewA.ratingChange).toBeNull();
+
+    // Hand A all but one territory, so the round that follows decides the war.
+    const match = table!;
+    const lastStand = viewB.territories.find((territory) => territory.ownerId === viewB.you)!.territoryId;
+    match.state = {
+      ...match.state,
+      territories: match.state.territories.map((territory) =>
+        territory.territoryId === lastStand
+          ? { ...territory, ownerId: viewB.you }
+          : { ...territory, ownerId: viewA.you, troopCount: 3 },
+      ),
+    };
+    for (const [socket, view, home] of [
+      [a, viewA, viewA.territories.find((territory) => territory.ownerId === viewA.you)!.territoryId],
+      [b, viewB, lastStand],
+    ] as const) {
+      const income = match.view(view.you).income;
+      socket.send({
+        type: "lock_orders",
+        orders: {
+          playerId: view.you,
+          roundNumber: view.roundNumber,
+          reinforcements: [{ territoryId: home, troopCount: income }],
+          tacticalOrders: [],
+          mapPings: [],
+        },
+      });
+    }
+    const endA = (await a.message((message) => message.type === "state" && message.winnerId !== null)) as PlayerView;
+    const endB = (await b.message((message) => message.type === "state" && message.winnerId !== null)) as PlayerView;
+    expect(endA.winnerId).toBe(viewA.you);
+    expect(endA.ratingChange).toEqual({ before: 1000, after: 1016 });
+    expect(endB.ratingChange).toEqual({ before: 1000, after: 984 });
+
+    const mine = await fetch(`${server.url}/rating`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key: "device-key-of-commander-a" }),
+    }).then((res) => res.json() as Promise<{ rating: number; games: number; wins: number }>);
+    expect(mine).toEqual({ rating: 1016, games: 1, wins: 1 });
+  });
+
+  it("pushes a notice to an absent commander the table is waiting on", async () => {
+    const sent: { endpoint: string; title: string; body: string }[] = [];
+    const server = await listen({
+      push: {
+        publicKey: "test-key",
+        send: async (subscription, message) => {
+          sent.push({ endpoint: subscription.endpoint, title: message.title, body: message.body });
+          return "sent";
+        },
+      },
+    });
+    const key = await fetch(`${server.url}/push/key`).then((res) => res.json() as Promise<{ key: string }>);
+    expect(key.key).toBe("test-key");
+
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    const viewA = await a.state();
+    const viewB = await b.state();
+
+    // A subscription may only point at a real push service, never at an address of the sender's choosing.
+    b.send({ type: "push", subscription: { endpoint: "http://127.0.0.1:9/x", keys: { p256dh: "p", auth: "a" } } });
+    expect((await b.message((message) => message.type === "error")).type).toBe("error");
+    const endpoint = "https://fcm.googleapis.com/fcm/send/abc";
+    b.send({ type: "push", subscription: { endpoint, keys: { p256dh: "p", auth: "a" } } });
+    const subscribed = (await b.message((message) => message.type === "state" && message.notifying)) as PlayerView;
+    expect(subscribed.notifying).toBe(true);
+    expect(viewB.notifying).toBe(false);
+
+    b.ws.close();
+    await a.message(
+      (message) => message.type === "state" && message.seats.some((seat) => seat.playerId === viewB.you && !seat.connected),
+    );
+    expect(sent).toEqual([]);
+    const mine = viewA.territories.find((territory) => territory.ownerId === viewA.you);
+    a.send({
+      type: "lock_orders",
+      orders: {
+        playerId: viewA.you,
+        roundNumber: viewA.roundNumber,
+        reinforcements: [{ territoryId: mine!.territoryId, troopCount: viewA.income }],
+        tacticalOrders: [],
+        mapPings: [],
+      },
+    });
+    await a.message((message) => message.type === "state" && message.yourOrders !== null);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.endpoint).toBe(endpoint);
+    expect(sent[0]!.title).toContain("waiting on you");
+  });
+
   it("serves the client bundle and the JSON API on one port", async () => {
     const root = mkdtempSync(join(tmpdir(), "wq-client-"));
     try {

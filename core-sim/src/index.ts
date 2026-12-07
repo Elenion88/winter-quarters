@@ -30,8 +30,10 @@ export type {
   Vec2,
 } from "./map-graph.js";
 
-export { CURATED_MAP_IDS, LEGACY_MAP_IDS, getRawCuratedMap, loadAllCuratedMaps, loadCuratedMap } from "./maps/catalog.js";
+export { CURATED_MAP_IDS, getRawCuratedMap, loadAllCuratedMaps, loadCuratedMap } from "./maps/catalog.js";
 export type { CuratedMapId } from "./maps/catalog.js";
+export { LEGACY_MAP_IDS, getRawLegacyMap, loadLegacyMap } from "./maps/legacy.js";
+export type { LegacyMapId } from "./maps/legacy.js";
 export { validateCuratedMap } from "./maps/validate-curated.js";
 export type { CuratedMapIssue } from "./maps/validate-curated.js";
 

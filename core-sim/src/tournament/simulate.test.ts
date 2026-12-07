@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadAllCuratedMaps, loadCuratedMap } from "../maps/catalog.js";
+import { loadLegacyMap } from "../maps/legacy.js";
 import {
   formatTournamentReport,
   runTournament,
@@ -8,7 +9,7 @@ import {
 
 describe("AI-vs-AI tournament", () => {
   it("simulates a full match without illegal orders", () => {
-    const map = loadCuratedMap("star-fort-crossroads");
+    const map = loadLegacyMap("star-fort-crossroads");
     const layout = map.spawnLayouts.find((entry) => entry.playerCount === 2)!;
     const result = simulateAiMatch({
       map,

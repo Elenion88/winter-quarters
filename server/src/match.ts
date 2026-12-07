@@ -26,6 +26,11 @@ import {
 import { EMOTE_COOLDOWN_MS, FRIENDS_COVER_AFTER_MS, FRIENDS_RECONNECT_MS } from "./constants.js";
 import { visibleTerritories } from "./fog.js";
 import type { PlayerView, PublicPing, PublicSeat } from "./protocol.js";
+import type { PushSubscription } from "./push.js";
+import type { RatingChange } from "./ratings.js";
+
+/** Why a commander who is not at the table is being told about it. */
+export type NoticeKind = "round" | "last" | "over";
 
 export interface MatchSeat {
   readonly playerId: PlayerId;
@@ -41,6 +46,12 @@ export interface MatchSeat {
   orders: TurnOrderPayload | null;
   /** Last emote time, for the per-seat cooldown. */
   lastEmoteAt: number;
+  /** Who is sitting here, as a hash of their device key. Used for the online rating. */
+  playerRef: string | null;
+  /** Where to reach this commander when they are away from the table. */
+  push: PushSubscription | null;
+  /** The last notice sent, as `round:kind`, so nobody is told the same thing twice. */
+  noticed: string | null;
 }
 
 export interface MatchOptions {
@@ -59,6 +70,12 @@ export interface MatchOptions {
   readonly hazardSeed: number;
   /** A table saved before a restart. When given, nothing is dealt afresh. */
   readonly restore?: MatchSnapshot;
+  /** Called when a commander who is not connected should hear about the table. */
+  readonly notify?: (match: AuthoritativeMatch, seat: MatchSeat, kind: NoticeKind) => void;
+  /** Called once, when the war is decided. */
+  readonly onFinish?: (match: AuthoritativeMatch) => void;
+  /** The current online rating of a player, for the scoreboard. */
+  readonly ratingOf?: (playerRef: string) => number;
 }
 
 /** Everything needed to put a table back exactly as it was. Holds seat tokens: keep it private. */
@@ -73,7 +90,10 @@ export interface MatchSnapshot {
     readonly playerId: PlayerId;
     readonly token: string;
     readonly orders: TurnOrderPayload | null;
+    readonly playerRef?: string | null;
+    readonly push?: PushSubscription | null;
   }[];
+  readonly ratingChanges?: readonly (readonly [PlayerId, RatingChange])[];
   readonly phase: "planning" | "dispatch";
   readonly pings: readonly PublicPing[];
   readonly events: readonly DispatchEvent[];
@@ -113,8 +133,16 @@ export class AuthoritativeMatch {
   /** Settings a rematch reuses. */
   readonly playerCount: number;
   readonly mutators: Mutators;
+  /** How the war moved each rated commander's rating. Empty until it is decided. */
+  readonly ratingChanges = new Map<PlayerId, RatingChange>();
+  private readonly notify: MatchOptions["notify"];
+  private readonly onFinish: MatchOptions["onFinish"];
+  private readonly ratingOf: MatchOptions["ratingOf"];
 
   constructor(options: MatchOptions) {
+    this.notify = options.notify;
+    this.onFinish = options.onFinish;
+    this.ratingOf = options.ratingOf;
     this.matchId = options.matchId;
     this.mapId = options.mapId;
     this.map = loadCuratedMap(options.mapId);
@@ -142,7 +170,11 @@ export class AuthoritativeMatch {
         coverAnnounced: false,
         orders: seat.orders,
         lastEmoteAt: Number.NEGATIVE_INFINITY,
+        playerRef: seat.playerRef ?? null,
+        push: seat.push ?? null,
+        noticed: null,
       }));
+      for (const [playerId, change] of saved.ratingChanges ?? []) this.ratingChanges.set(playerId, change);
       this.phase = "planning";
       this.pings = saved.pings.map((ping) => ({ ...ping }));
       this.events = [];
@@ -186,6 +218,9 @@ export class AuthoritativeMatch {
       coverAnnounced: false,
       orders: null,
       lastEmoteAt: Number.NEGATIVE_INFINITY,
+      playerRef: null,
+      push: null,
+      noticed: null,
     }));
     this.recap = emptyRecap(this.state);
     this.openClock(options.now);
@@ -199,7 +234,14 @@ export class AuthoritativeMatch {
       mutators: this.mutators,
       live: this.live,
       state: this.state,
-      seats: this.seats.map((seat) => ({ playerId: seat.playerId, token: seat.token, orders: seat.orders })),
+      seats: this.seats.map((seat) => ({
+        playerId: seat.playerId,
+        token: seat.token,
+        orders: seat.orders,
+        playerRef: seat.playerRef,
+        push: seat.push,
+      })),
+      ratingChanges: [...this.ratingChanges],
       phase: this.phase,
       pings: this.pings,
       events: this.events,
@@ -232,6 +274,9 @@ export class AuthoritativeMatch {
     if (!seat) return null;
     // The old device's key stops working: one commander, one seat.
     seat.token = randomBytes(16).toString("hex");
+    // Whoever takes the seat now is who it is rated and notified for.
+    seat.push = null;
+    seat.playerRef = null;
     return seat;
   }
 
@@ -364,8 +409,34 @@ export class AuthoritativeMatch {
       this.pings.push({ playerId, kind: ping.kind, territoryId: ping.territoryId });
     }
     if (this.everyHumanLocked()) this.resolve(now);
-    else this.publish("planning");
+    else {
+      this.publish("planning");
+      this.nudgeLast();
+    }
     return null;
+  }
+
+  /** Territories held, for placing the commanders once the war is over. */
+  holdings(playerId: PlayerId): number {
+    return this.state.territories.filter((territory) => territory.ownerId === playerId).length;
+  }
+
+  /** Tell a commander who is away, once per round and reason. */
+  private tell(seat: MatchSeat, kind: NoticeKind): void {
+    if (!this.notify || seat.connected || !seat.push) return;
+    const stamp = `${this.state.roundNumber}:${kind}`;
+    if (seat.noticed === stamp) return;
+    seat.noticed = stamp;
+    this.notify(this, seat, kind);
+  }
+
+  /** When one absent commander is all the table is waiting for, say so. */
+  private nudgeLast(): void {
+    const owing = this.seats.filter(
+      (seat) =>
+        this.controller(seat.playerId) === "human" && !this.eliminated(seat.playerId) && seat.orders === null,
+    );
+    if (owing.length === 1) this.tell(owing[0]!, "last");
   }
 
   /**
@@ -445,10 +516,18 @@ export class AuthoritativeMatch {
     this.state = result.state;
     this.events = result.events;
     this.phase = "dispatch";
+    if (result.state.winnerId !== null) {
+      this.onFinish?.(this);
+      this.publish("dispatch");
+      for (const seat of this.seats) this.tell(seat, "over");
+      return;
+    }
     this.publish("dispatch");
-    if (result.state.winnerId !== null) return;
     this.openPlanning(now);
     this.publish("planning");
+    for (const seat of this.seats) {
+      if (this.controller(seat.playerId) === "human" && !this.eliminated(seat.playerId)) this.tell(seat, "round");
+    }
   }
 
   private openPlanning(now: number): void {
@@ -516,6 +595,7 @@ export class AuthoritativeMatch {
           entry.awaySince !== null &&
           entry.orders === null &&
           this.clock - entry.awaySince >= this.coverAfterMs,
+        rating: entry.playerRef && this.ratingOf ? this.ratingOf(entry.playerRef) : null,
       };
     });
     return {
@@ -541,6 +621,8 @@ export class AuthoritativeMatch {
       events: phase === "dispatch" ? this.events : [],
       recap: this.state.winnerId !== null ? this.recap : null,
       rematchVotes: [...this.rematchVotes],
+      ratingChange: this.ratingChanges.get(playerId) ?? null,
+      notifying: seat.push !== null,
     };
   }
 

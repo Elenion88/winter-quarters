@@ -103,6 +103,13 @@ function ensureCtx(): AudioContext | null {
   return audioCtx;
 }
 
+/** The shared output for other sound modules (the score, the wind). Null until a gesture wakes audio. */
+export function audioBus(): { readonly ac: AudioContext; readonly out: GainNode } | null {
+  const ac = ensureCtx();
+  if (!ac || !masterGain) return null;
+  return { ac, out: masterGain };
+}
+
 function loadBank(ac: AudioContext): Promise<void> {
   if (loading) return loading;
   const base = `${import.meta.env.BASE_URL}sfx/`;

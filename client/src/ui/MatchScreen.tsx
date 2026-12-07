@@ -20,13 +20,15 @@ import {
 } from "../game/describe";
 import { isMuted, playSealStamp, playWoodClick, toggleMute } from "../game/feedback";
 import { pulse } from "../game/haptics";
+import { isMusicOn, refreshAudio, setMood, setMusicOn, setStorm } from "../game/music";
 import type { OrderDraft } from "../game/orderDraft";
 import { boardAt, entrenchedSoFar, eventTerritories, type Board } from "../game/replayBoard";
 import { usePlanning } from "../game/usePlanning";
 import { useReplay } from "../game/useReplay";
 import { MapView, type DraftArrow, type MapViewHandle, type TargetKind } from "../map/MapView";
-import { FACTION_THEMES } from "../theme/factions";
+import { FACTION_THEMES, setShapesOn, shapesOn } from "../theme/factions";
 import { FieldGuide, hasSeenTutorial, markTutorialSeen, type GuideTab } from "./FieldGuide";
+import { Atmosphere, effectsOn, setEffectsOn } from "./Atmosphere";
 import { Coach } from "./Coach";
 import { Icon } from "./icons";
 import { ReplayPanel, StatusPanel, TurnClock, VictoryPanel, type RematchState } from "./MatchPanels";
@@ -117,6 +119,14 @@ export interface MatchScreenProps {
   readonly onCover?: (playerId: PlayerId) => void;
   /** Friends tables: the room code and link that bring a commander back to this table. */
   readonly invite?: { readonly code: string; readonly url: string } | null;
+  /** Shown on the result screen under the headline: a campaign medal, a rating change. */
+  readonly honours?: ReactNode;
+  /** Friends tables: push notifications for this seat. */
+  readonly notifications?: {
+    readonly state: "unsupported" | "install" | "blocked" | "off" | "on";
+    readonly enable: () => Promise<boolean>;
+    readonly disable: () => void;
+  };
 }
 
 const NO_PINGS: readonly MapPing[] = [];
@@ -131,6 +141,29 @@ export function MatchScreen(props: MatchScreenProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [muted, setMuted] = useState(isMuted);
+  const [music, setMusic] = useState(isMusicOn);
+  const [effects, setEffects] = useState(effectsOn);
+  const [shapes, setShapes] = useState(shapesOn);
+  const notifications = props.notifications;
+  const [notifyState, setNotifyState] = useState(notifications?.state ?? "unsupported");
+  const turnOnNotifications = () => {
+    if (!notifications) return;
+    if (notifyState === "install") {
+      toaster.notify("On an iPhone or iPad, add Frost to your Home Screen first (Share, then Add to Home Screen), then turn this on there.", "info");
+      return;
+    }
+    if (notifyState === "blocked") {
+      toaster.notify("Notifications for Frost are blocked in this browser. Allow them in the site settings, then try again.", "info");
+      return;
+    }
+    void notifications.enable().then((ok) => {
+      setNotifyState(ok ? "on" : Notification.permission === "denied" ? "blocked" : "off");
+      toaster.notify(
+        ok ? "Done. You'll get a notification when this table needs your orders." : "Notifications were not turned on.",
+        "info",
+      );
+    });
+  };
   const [rewatch, setRewatch] = useState(false);
   const [coach, setCoach] = useState<{ read: number; done: boolean }>({ read: 0, done: false });
 
@@ -244,6 +277,26 @@ export function MatchScreen(props: MatchScreenProps) {
   );
   const weather = useMemo(() => weatherReport(board.state), [board.state]);
   const round = roundInfo(board.state);
+
+  // --- Score and wind --------------------------------------------------------------------
+  const won = state.winnerId !== null && (you === null || state.winnerId === you);
+  useEffect(() => {
+    setMood(replaying ? "replay" : mode === "victory" ? (won ? "victory" : "defeat") : "planning");
+  }, [replaying, mode, won]);
+  const stormLevel = weather.now.some((item) => item.kind === "blizzard" || item.kind === "long_winter")
+    ? 1
+    : weather.now.some((item) => item.kind === "deep_freeze")
+      ? 0.45
+      : 0.1;
+  useEffect(() => setStorm(stormLevel), [stormLevel]);
+  useEffect(
+    () => () => {
+      setMood("menu");
+      setStorm(0);
+    },
+    [],
+  );
+
   const yourFaction = playerFaction(state, you);
   const yourTheme = yourFaction ? FACTION_THEMES[yourFaction] : null;
 
@@ -323,6 +376,7 @@ export function MatchScreen(props: MatchScreenProps) {
         seatStatus={props.seatStatus}
         shared={props.shared}
         onPlayAgain={props.onPlayAgain}
+        honours={props.honours}
         onExit={props.leave.onLeave}
         exitLabel={props.leave.exitLabel}
       />
@@ -352,6 +406,13 @@ export function MatchScreen(props: MatchScreenProps) {
         }
         selection={planning.selection}
       >
+        {notifications && notifyState !== "on" && notifyState !== "unsupported" && (
+          <div className="dock-actions">
+            <button type="button" className="btn grow" onClick={turnOnNotifications}>
+              <Icon name="bell" /> Notify me when it's my move
+            </button>
+          </div>
+        )}
         {onCover && coverable.length > 0 && (
           <div className="dock-actions">
             {coverable.map((row) => (
@@ -420,6 +481,7 @@ export function MatchScreen(props: MatchScreenProps) {
       onClick={() => {
         const next = toggleMute();
         setMuted(next);
+        refreshAudio();
         if (!next) playWoodClick();
       }}
     >
@@ -488,6 +550,8 @@ export function MatchScreen(props: MatchScreenProps) {
           interactive={!replaying && mode !== "curtain"}
           homeToken={playback?.runKey ?? null}
           focusIds={replaying ? (playback?.focus ?? null) : null}
+          effects={effects}
+          shapes={shapes}
           onTapTerritory={(id) => {
             if (!replaying) planning.tapTerritory(id);
           }}
@@ -495,6 +559,7 @@ export function MatchScreen(props: MatchScreenProps) {
             if (!replaying) planning.tapWater();
           }}
         />
+        <Atmosphere storm={stormLevel} enabled={effects && mode !== "curtain"} />
         {layout === "wide" && (
           <div className="stage-weather">
             <WeatherChips report={weather} onOpen={() => setGuide("weather")} />
@@ -651,11 +716,57 @@ export function MatchScreen(props: MatchScreenProps) {
             onClick={() => {
               const next = toggleMute();
               setMuted(next);
+              refreshAudio();
               if (!next) playWoodClick();
             }}
           >
             <Icon name={muted ? "mute" : "sound"} /> Sound: {muted ? "off" : "on"}
           </button>
+          <button
+            type="button"
+            className="menu-item"
+            disabled={muted}
+            onClick={() => {
+              setMusicOn(!music);
+              setMusic(!music);
+            }}
+          >
+            <Icon name="music" /> Music: {muted || !music ? "off" : "on"}
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setEffectsOn(!effects);
+              setEffects(!effects);
+            }}
+          >
+            <Icon name="snowflake" /> Moving weather and water: {effects ? "on" : "off"}
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setShapesOn(!shapes);
+              setShapes(!shapes);
+            }}
+          >
+            <Icon name="eye" /> A shape for each army (colour-blind aid): {shapes ? "on" : "off"}
+          </button>
+          {notifications && notifyState !== "unsupported" && (
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                if (notifyState === "on") {
+                  notifications.disable();
+                  setNotifyState("off");
+                } else turnOnNotifications();
+              }}
+            >
+              <Icon name="bell" /> Notify me when it's my move: {notifyState === "on" ? "on" : "off"}
+            </button>
+          )}
           <button
             type="button"
             className="menu-item danger"

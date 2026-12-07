@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadCuratedMap } from "../maps/catalog.js";
+import { loadLegacyMap } from "../maps/legacy.js";
 import { resolveRound } from "../resolve-round.js";
 import { validateOrders } from "../validate-orders.js";
 import { bootstrapAiMatch, seatsFromPersonalities } from "./bootstrap.js";
@@ -10,7 +11,7 @@ import { AI_PERSONALITIES } from "./personalities.js";
 import type { AiPersonality } from "./personalities.js";
 
 describe("generateAiOrders", () => {
-  const map = loadCuratedMap("twin-rivers");
+  const map = loadLegacyMap("twin-rivers");
   const layout = map.spawnLayouts.find((entry) => entry.playerCount === 2)!;
 
   function start(personalities: readonly AiPersonality[]) {
@@ -100,7 +101,7 @@ describe("generateAiOrders", () => {
   it("marches from the start when a commander holds only two territories", () => {
     // Four- and six-commander tables start everyone on two territories. Militia may land
     // on both, and the garrisons already there must still be able to march.
-    const frontier = loadCuratedMap("frozen-frontier");
+    const frontier = loadLegacyMap("frozen-frontier");
     for (const spawn of frontier.spawnLayouts.filter((entry) => entry.playerCount >= 4)) {
       const seats = seatsFromPersonalities(AI_PERSONALITIES, spawn.playerCount);
       let state = bootstrapAiMatch({ map: frontier, layout: spawn, seats, hazardSeed: 0xc0ffee });

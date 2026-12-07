@@ -1,5 +1,5 @@
 import { fogBandsFor } from "@winter-quarters/core-sim";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   createMatchSession,
   currentHumanId,
@@ -13,13 +13,31 @@ import {
   type MatchSession,
   type SetupOptions,
 } from "./game/matchSession";
+import { MEDAL_NAMES, medalFor, scenarioById, CAMPAIGN, scenarioOptions } from "./game/campaign";
 import { placeReinforcement } from "./game/orderDraft";
+import { recordMatch } from "./game/profile";
 import { bootOnline, createRoom, joinRoom, leaveOnline, quickPlay, useOnlineTable } from "./net/onlineTable";
 import { HomeScreen } from "./ui/HomeScreen";
-import { MatchScreen, type MatchMode, type RoundRecord } from "./ui/MatchScreen";
+import { Icon } from "./ui/icons";
+import type { MatchMode, RoundRecord } from "./ui/MatchScreen";
 import { normalizeRoomCode, OnlineLobby } from "./ui/OnlineLobby";
-import { OnlineMatch } from "./ui/OnlineMatch";
 import { PassCurtain } from "./ui/PassCurtain";
+
+// The match itself (the map, the replay, the sound) is most of the code. The menu does not
+// need it, so it arrives as its own file: fetched while the menu is on screen, ready by the
+// time anyone presses Start.
+const loadMatchScreen = () => import("./ui/MatchScreen");
+const loadOnlineMatch = () => import("./ui/OnlineMatch");
+const MatchScreen = lazy(() => loadMatchScreen().then((module) => ({ default: module.MatchScreen })));
+const OnlineMatch = lazy(() => loadOnlineMatch().then((module) => ({ default: module.OnlineMatch })));
+
+function Loading() {
+  return (
+    <div className="loading" role="status">
+      <p>Unrolling the map…</p>
+    </div>
+  );
+}
 
 /** A room code carried in an invite link (`/?join=ABCD`), read once at startup. */
 function readInviteCode(): string {
@@ -37,6 +55,12 @@ export default function App() {
 
   useEffect(() => {
     bootOnline();
+    // Warm the match code once the menu has painted.
+    const warm = window.setTimeout(() => {
+      void loadMatchScreen();
+      void loadOnlineMatch();
+    }, 600);
+    return () => window.clearTimeout(warm);
   }, []);
 
   const start = (options: SetupOptions) => {
@@ -50,7 +74,11 @@ export default function App() {
     return <OnlineLobby snap={net} onLeave={leaveOnline} />;
   }
   if (net.phase === "table") {
-    return <OnlineMatch snap={net} />;
+    return (
+      <Suspense fallback={<Loading />}>
+        <OnlineMatch snap={net} />
+      </Suspense>
+    );
   }
   if (!session) {
     return (
@@ -65,12 +93,15 @@ export default function App() {
     );
   }
   return (
+    <Suspense fallback={<Loading />}>
     <LocalMatch
       key={matchNo}
       session={session}
       setSession={setSession}
       onPlayAgain={() => start({ ...session.options, tutorial: false })}
+      onStart={start}
     />
+    </Suspense>
   );
 }
 
@@ -78,8 +109,68 @@ function LocalMatch(props: {
   readonly session: MatchSession;
   readonly setSession: (update: (session: MatchSession | null) => MatchSession | null) => void;
   readonly onPlayAgain: () => void;
+  readonly onStart: (options: SetupOptions) => void;
 }) {
   const { session, setSession } = props;
+
+  // The war is decided: add it to the record, once. Shared-device games have no single "you".
+  const scenario = scenarioById(session.options.scenarioId);
+  const decided = session.screen === "victory" && session.state.winnerId !== null;
+  const solo = session.mode === "solo" && !session.options.tutorial;
+  const won = session.state.winnerId === session.humanSeatOrder[0];
+  const rounds = session.recap.rounds;
+  const medal = scenario && won ? medalFor(scenario, rounds) : 0;
+  const recorded = useRef(false);
+  useEffect(() => {
+    if (!decided || !solo || recorded.current) return;
+    recorded.current = true;
+    const skill = session.options.aiDifficulty ?? "normal";
+    recordMatch({
+      kind: scenario ? "campaign" : "solo",
+      mapId: session.mapId,
+      commanders: session.seats.length,
+      won,
+      rounds,
+      detail: scenario ? scenario.title : `${{ easy: "Recruit", normal: "Captain", hard: "General" }[skill]} AI`,
+      aiLevel: scenario ? undefined : skill,
+      scenarioId: scenario?.id,
+      medal,
+    });
+  }, [decided]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const nextScenario = scenario && won ? CAMPAIGN[CAMPAIGN.indexOf(scenario) + 1] : undefined;
+  const honours =
+    scenario && decided ? (
+      <div className={`honour campaign ${["", "bronze", "silver", "gold"][medal]}`}>
+        <p>
+          <Icon name="medal" />{" "}
+          {won ? (
+            <>
+              <strong>{MEDAL_NAMES[medal]} medal</strong>
+              <span>
+                {scenario.title}, won in {rounds} {rounds === 1 ? "round" : "rounds"}.
+                {medal < 3 && ` Gold is ${scenario.gold} rounds or fewer.`}
+              </span>
+            </>
+          ) : (
+            <>
+              <strong>{scenario.title}</strong>
+              <span>No medal this time. Any win opens the next battle.</span>
+            </>
+          )}
+        </p>
+        {nextScenario && (
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => props.onStart(scenarioOptions(nextScenario, session.seats[0]!.faction))}
+          >
+            <Icon name="play" /> Next battle: {nextScenario.title}
+          </button>
+        )}
+      </div>
+    ) : null;
+
   const shared = session.mode === "pass_and_play";
   const humanId = currentHumanId(session);
   const spectating = session.screen === "planning" && humansEliminated(session);
@@ -153,6 +244,7 @@ function LocalMatch(props: {
         }}
         onPlayAgain={props.onPlayAgain}
         recap={session.recap}
+        honours={honours}
         teach={!shared && !session.options.tutorial}
         tutorial={session.options.tutorial === true}
       />

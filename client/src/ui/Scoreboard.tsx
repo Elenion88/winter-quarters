@@ -13,6 +13,8 @@ export interface SeatStatus {
   readonly away?: boolean;
   /** Away long enough that the AI can be asked to play this round for them. */
   readonly coverable?: boolean;
+  /** Their online rating, when known. */
+  readonly rating?: number | null;
 }
 
 interface ScoreProps {
@@ -81,6 +83,11 @@ export function StandingsTable(props: ScoreProps & { readonly winnerId?: PlayerI
                 <span className="standing-name">
                   {row.isYou ? `You (${FACTION_THEMES[row.faction].short})` : FACTION_THEMES[row.faction].short}
                   {row.isBot && <span className="tag">AI</span>}
+                  {status?.rating != null && !row.isBot && (
+                    <span className="tag" title="Online rating">
+                      {status.rating}
+                    </span>
+                  )}
                   {props.winnerId === row.playerId && (
                     <span className="tag gold">
                       <Icon name="crown" /> Winner

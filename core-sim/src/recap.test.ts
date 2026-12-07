@@ -4,12 +4,13 @@ import { generateAiOrders } from "./ai/generate-orders.js";
 import { AI_PERSONALITIES } from "./ai/personalities.js";
 import { asPlayerId } from "./ids.js";
 import { loadCuratedMap } from "./maps/catalog.js";
+import { loadLegacyMap } from "./maps/legacy.js";
 import { emptyRecap, recordRound, turningPoint, type MatchRecap } from "./recap.js";
 import { resolveRound } from "./resolve-round.js";
 
 describe("match recap", () => {
   it("follows a whole AI war", () => {
-    const map = loadCuratedMap("twin-rivers");
+    const map = loadLegacyMap("twin-rivers");
     const layout = map.spawnLayouts.find((entry) => entry.playerCount === 2)!;
     const seats = seatsFromPersonalities(AI_PERSONALITIES, 2);
     let state = bootstrapAiMatch({ map, layout, seats, hazardSeed: 99 });

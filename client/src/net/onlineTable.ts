@@ -7,6 +7,8 @@ import {
   type PlayerView,
   type ServerMessage,
 } from "./messages.js";
+import { playerKey } from "./identity.js";
+import { currentSubscription, disablePush, enablePush } from "./push.js";
 import { clearSeatToken, loadSeatCode, loadSeatToken, saveSeatToken } from "./seatStore.js";
 
 export interface TableModel {
@@ -181,6 +183,12 @@ class GameConnection {
     ws.addEventListener("open", () => {
       if (this.ws !== ws) return;
       emit({ ...snapshot, link: "open", error: null });
+      // Say who this device is first, so the seat it is about to take is rated for it.
+      const key = playerKey();
+      if (key) this.transmit({ type: "identify", key });
+      void currentSubscription().then((subscription) => {
+        if (subscription && this.ws === ws) this.transmit({ type: "push", subscription });
+      });
       if (this.token) this.transmit({ type: "resume", token: this.token });
       else if (this.lastHello) this.transmit(this.lastHello);
       if (this.pendingLock) this.transmit(this.pendingLock);
@@ -295,6 +303,19 @@ export function sendEmote(emote: Emote): void {
 /** Ask the AI to play this round for a commander who has been away a while. */
 export function coverSeat(playerId: PlayerId): void {
   connection.say({ type: "cover", playerId });
+}
+
+/** Turn on "tell me when it's my move". Resolves false if the browser or the player said no. */
+export async function enableNotifications(): Promise<boolean> {
+  const subscription = await enablePush();
+  if (!subscription) return false;
+  connection.say({ type: "push", subscription });
+  return true;
+}
+
+export function disableNotifications(): void {
+  disablePush();
+  connection.say({ type: "push", subscription: null });
 }
 
 /** After the war: ask to play again with the same table. */

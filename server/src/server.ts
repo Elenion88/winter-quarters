@@ -23,7 +23,9 @@ import {
   LIVE_TABLE_TTL_MS,
   QUICK_PLAY_MS,
 } from "./constants.js";
-import { AuthoritativeMatch, sendJson, type MatchSnapshot } from "./match.js";
+import { AuthoritativeMatch, sendJson, type MatchSeat, type MatchSnapshot, type NoticeKind } from "./match.js";
+import { createPushService, parseSubscription, type PushService, type PushSubscription } from "./push.js";
+import { RatingBook, isPlayerKey, playerRef } from "./ratings.js";
 import type { ClientMessage, ServerMessage } from "./protocol.js";
 import { resolveClientDist, serveClient } from "./static.js";
 
@@ -44,6 +46,10 @@ export interface GameServerOptions {
    * saved (tests, throwaway servers).
    */
   readonly dataDir?: string;
+  /** Push notifications. Defaults to a real service when `dataDir` is set; null turns them off. */
+  readonly push?: PushService | null;
+  /** The address push services may write to about this server (a URL or mailto:). */
+  readonly pushContact?: string;
   /** Humans required to start a Live Quick Play table. The public default is 4. */
   readonly quickPlayPlayers?: number;
   readonly nextCode?: () => string;
@@ -134,6 +140,63 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
     console.error(error);
   });
 
+  const ratings = new RatingBook(options.dataDir ? joinPath(options.dataDir, "ratings.json") : null);
+  const push: PushService | null =
+    options.push !== undefined
+      ? options.push
+      : options.dataDir
+        ? createPushService(options.dataDir, options.pushContact ?? "https://frost.kokomo.quest")
+        : null;
+  /** What a connection has told us about itself before (or after) it takes a seat. */
+  const callers = new WeakMap<WebSocket, { ref: string | null; push: PushSubscription | null }>();
+
+  /** Carry a connection's identity and push address onto the seat it now holds. */
+  function seatCaller(socket: WebSocket, match: AuthoritativeMatch, playerId: PlayerId): void {
+    binding.set(socket, { match, playerId });
+    const seat = match.seats.find((entry) => entry.playerId === playerId);
+    const caller = callers.get(socket);
+    if (!seat || !caller) return;
+    // A seat keeps the first identity it was given: a war is rated for who started it.
+    if (caller.ref && seat.playerRef === null && !match.over()) seat.playerRef = caller.ref;
+    if (caller.push) seat.push = caller.push;
+  }
+
+  function notify(match: AuthoritativeMatch, seat: MatchSeat, kind: NoticeKind): void {
+    const target = seat.push;
+    if (!push || !target) return;
+    const where = match.map.name;
+    const message =
+      kind === "over"
+        ? { title: "Frost: the war is over", body: `The war on ${where} has been decided. See how it ended.` }
+        : kind === "last"
+          ? { title: "Frost: they are waiting on you", body: `Every other commander on ${where} has sealed their orders.` }
+          : { title: "Frost: your orders are needed", body: `Round ${match.state.roundNumber} has begun on ${where}.` };
+    void push
+      .send(target, { ...message, tag: `frost-${match.matchId}`, url: "/" })
+      .then((outcome) => {
+        if (outcome === "gone" && seat.push === target) seat.push = null;
+      });
+  }
+
+  /** Rate a finished war between the commanders whose devices identified themselves. */
+  function settleRatings(match: AuthoritativeMatch): void {
+    const rated = match.seats.filter((seat) => seat.playerRef !== null);
+    if (new Set(rated.map((seat) => seat.playerRef)).size < 2) return;
+    const winner = match.state.winnerId;
+    const holdings = (seat: MatchSeat) => (seat.playerId === winner ? Number.POSITIVE_INFINITY : match.holdings(seat.playerId));
+    const results = rated.map((seat) => ({
+      ref: seat.playerRef!,
+      place: 1 + rated.filter((other) => holdings(other) > holdings(seat)).length,
+    }));
+    const changes = ratings.settle(results);
+    for (const seat of rated) {
+      const change = changes.get(seat.playerRef!);
+      if (change) match.ratingChanges.set(seat.playerId, change);
+    }
+  }
+
+  const matchHooks = { notify, onFinish: settleRatings, ratingOf: (ref: string) => ratings.get(ref).rating };
+
   const saveFile = options.dataDir ? joinPath(options.dataDir, "tables.json") : null;
   let lastSaved = "";
   let lastSaveAt = Number.NEGATIVE_INFINITY;
@@ -164,6 +227,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
           now,
           hazardSeed: snapshot.state.hazardSeed,
           restore: snapshot,
+          ...matchHooks,
         });
         matches.add(match);
         byId.set(match.matchId, match);
@@ -269,6 +333,15 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
           mode: room.live ? "live" : "async",
         });
       }
+      if (req.method === "GET" && url.pathname === "/push/key") {
+        return json(res, 200, { key: push?.publicKey ?? null });
+      }
+      if (req.method === "POST" && url.pathname === "/rating") {
+        const body = await readJson(req);
+        const key = isRecord(body) ? body["key"] : null;
+        if (!isPlayerKey(key)) return json(res, 400, { error: "key is required" });
+        return json(res, 200, ratings.get(playerRef(key)));
+      }
       const roomMatch = url.pathname.match(/^\/rooms\/([A-Za-z0-9]{4})$/);
       if (req.method === "GET" && roomMatch) {
         const room = rooms.get(roomMatch[1]!.toUpperCase());
@@ -357,6 +430,38 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       return;
     }
     const type = message["type"];
+    if (type === "identify" || type === "push") {
+      const caller = callers.get(socket) ?? { ref: null, push: null };
+      callers.set(socket, caller);
+      const held = binding.get(socket);
+      const seat = held?.match.seatBySocket(socket);
+      if (type === "identify") {
+        const key = message["key"];
+        if (!isPlayerKey(key)) {
+          sendJson(socket, { type: "error", message: "key is required" });
+          return;
+        }
+        caller.ref = playerRef(key);
+        // A seat keeps the first identity it was given: a war is rated for who started it.
+        if (held && seat && seat.playerRef === null && !held.match.over()) {
+          seat.playerRef = caller.ref;
+          held.match.publish(held.match.phase);
+        }
+        return;
+      }
+      const raw = message["subscription"];
+      const subscription = raw === null ? null : parseSubscription(raw);
+      if (raw !== null && !subscription) {
+        sendJson(socket, { type: "error", message: "that push subscription is not one this server can use" });
+        return;
+      }
+      caller.push = subscription;
+      if (held && seat) {
+        seat.push = subscription;
+        sendJson(socket, held.match.view(seat.playerId));
+      }
+      return;
+    }
     if (type === "resume") {
       const token = message["token"];
       if (typeof token !== "string") {
@@ -367,7 +472,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
         const seat = match.seatByToken(token);
         if (!seat) continue;
         const previous = seat.socket;
-        binding.set(socket, { match, playerId: seat.playerId });
+        seatCaller(socket, match, seat.playerId);
         match.resume(seat.playerId, socket, now);
         if (previous && previous !== socket) {
           binding.delete(previous);
@@ -473,7 +578,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
     const match = createMatch(mapId, quickPlayPlayers, { ...DEFAULT_AI_MUTATORS }, true);
     starters.forEach((entry, index) => {
       const seat = match.bind(index, entry.socket);
-      binding.set(entry.socket, { match, playerId: seat.playerId });
+      seatCaller(entry.socket, match, seat.playerId);
     });
     match.publish("planning");
   }
@@ -491,7 +596,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
         });
         return;
       }
-      binding.set(socket, { match: room.match, playerId: seat.playerId });
+      seatCaller(socket, room.match, seat.playerId);
       room.match.resume(seat.playerId, socket, now);
       return;
     }
@@ -513,7 +618,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
     room.match = match;
     room.sockets.forEach((waiting, index) => {
       const seat = match.bind(index, waiting);
-      binding.set(waiting, { match, playerId: seat.playerId });
+      seatCaller(waiting, match, seat.playerId);
     });
     match.publish("planning");
   }
@@ -532,7 +637,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
     const match = createMatch(old.mapId, old.playerCount, old.mutators, old.live);
     voters.forEach((seat, index) => {
       const fresh = match.bind(index, seat.socket!);
-      binding.set(seat.socket!, { match, playerId: fresh.playerId });
+      seatCaller(seat.socket!, match, fresh.playerId);
     });
     for (const seat of match.seats.slice(voters.length)) match.botSeat(seat.playerId);
     for (const room of rooms.values()) if (room.match === old) room.match = match;
@@ -558,6 +663,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       coverAfterMs: options.coverAfterMs,
       now,
       hazardSeed: nextHazardSeed(),
+      ...matchHooks,
     });
     matches.add(match);
     options.onMatch?.(match);

@@ -11,7 +11,7 @@ import {
 } from "@winter-quarters/core-sim";
 import { memo, useMemo, type ReactNode } from "react";
 import { fogWord, type FogBand } from "../game/describe";
-import { FACTION_THEMES, REGION_FILLS } from "../theme/factions";
+import { FACTION_THEMES, REGION_FILLS, factionShapePath } from "../theme/factions";
 import { MapGlyph, type IconName } from "../ui/icons";
 import { scatterTerrain, sharedOutline, type Sprite } from "./cartography";
 import { crossingKey, planCrossings } from "./crossings";
@@ -47,6 +47,10 @@ export interface MapContentProps {
   readonly replayFx: ReplayFx | null;
   /** Badge scale: 1 is the designed size; larger on small screens so tokens stay readable. */
   readonly u: number;
+  /** Moving weather and water. Off for players who switched board effects off. */
+  readonly effects?: boolean;
+  /** Draw each faction's tokens in its own shape, so colour is not the only cue. */
+  readonly shapes?: boolean;
 }
 
 /** How far (map units) the sea extends past the map frame on every side. */
@@ -204,6 +208,16 @@ function MapContentImpl(props: MapContentProps) {
         </pattern>
         {/* Falling snow over a blizzard: flakes, not hatching, so the owner's colour shows. */}
         <pattern id="blizzard-seal" width="0.42" height="0.42" patternUnits="userSpaceOnUse">
+          {props.effects && (
+            <animateTransform
+              attributeName="patternTransform"
+              type="translate"
+              from="0 0"
+              to="-0.42 0.84"
+              dur="3.2s"
+              repeatCount="indefinite"
+            />
+          )}
           <circle cx="0.06" cy="0.08" r="0.02" fill="#fff" />
           <circle cx="0.27" cy="0.05" r="0.013" fill="#fff" opacity="0.85" />
           <circle cx="0.17" cy="0.2" r="0.016" fill="#fff" opacity="0.9" />
@@ -433,7 +447,7 @@ function MapContentImpl(props: MapContentProps) {
           const landFill = faction ? FACTION_THEMES[faction].landFill : regionFill;
           return (
             <g key={node.id} className="territory">
-              <path d={g.path} data-territory-id={node.id} fill={landFill} fillRule="nonzero" stroke="none" />
+              <path d={g.path} data-territory-id={node.id} fill={landFill} fillRule="nonzero" stroke="none" className="land" />
               <path d={g.path} fill="url(#parchment-grain)" pointerEvents="none" />
               {/* A band of the owner's colour just inside the border: whose land this is
                   stays obvious under terrain art, snow and selection washes. */}
@@ -446,6 +460,7 @@ function MapContentImpl(props: MapContentProps) {
                 strokeLinejoin="round"
                 opacity={faction ? 0.62 : 0.2}
                 pointerEvents="none"
+                className="land-band"
               />
             </g>
           );
@@ -591,6 +606,7 @@ function MapContentImpl(props: MapContentProps) {
                     strokeWidth={RIVER}
                     strokeLinecap="round"
                     strokeLinejoin="round"
+                    className={deepFrozen ? "river-body ice-forming" : "river-body"}
                   />
                   {icy ? (
                     <path
@@ -600,6 +616,7 @@ function MapContentImpl(props: MapContentProps) {
                       strokeWidth={RIVER}
                       strokeDasharray={closed ? "0.012 0.06 0.012 0.1 0.012 0.045" : "0.01 0.12"}
                       strokeLinejoin="round"
+                      className={closed ? "floes" : "ice-glint"}
                     />
                   ) : (
                     <path
@@ -610,6 +627,7 @@ function MapContentImpl(props: MapContentProps) {
                       strokeDasharray="0.09 0.07"
                       strokeLinecap="round"
                       strokeLinejoin="round"
+                      className="river-flow"
                       opacity={0.85}
                     />
                   )}
@@ -791,13 +809,24 @@ function MapContentImpl(props: MapContentProps) {
               ) : (
                 <>
                   <circle r={r * 1.14} fill="rgba(10, 20, 32, 0.28)" cy={r * 0.1} />
-                  <circle
-                    r={r}
-                    fill={fill}
-                    stroke={ring}
-                    strokeWidth={r * (sealStroke ? 0.26 : 0.2)}
-                    opacity={longWinterTile ? 0.78 : 1}
-                  />
+                  {props.shapes && faction ? (
+                    <path
+                      d={factionShapePath(faction, r)}
+                      fill={fill}
+                      stroke={ring}
+                      strokeWidth={r * (sealStroke ? 0.26 : 0.2)}
+                      strokeLinejoin="round"
+                      opacity={longWinterTile ? 0.78 : 1}
+                    />
+                  ) : (
+                    <circle
+                      r={r}
+                      fill={fill}
+                      stroke={ring}
+                      strokeWidth={r * (sealStroke ? 0.26 : 0.2)}
+                      opacity={longWinterTile ? 0.78 : 1}
+                    />
+                  )}
                   <text
                     textAnchor="middle"
                     dominantBaseline="central"

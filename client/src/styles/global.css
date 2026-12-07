@@ -658,6 +658,77 @@ kbd {
   animation: glow 2.2s ease-in-out infinite;
 }
 
+/* --- The living board ------------------------------------------------------------------- */
+
+/* Snow, cloud shadow: one canvas over the map, under every panel. */
+.atmosphere {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Open rivers run; the current is drawn in steps, like a hand-inked cel, which also keeps
+   the map from repainting sixty times a second. */
+.river-flow {
+  animation: river-flow 1.5s steps(9) infinite;
+}
+
+/* A Deep Freeze takes the river: water blue gives way to ice from the moment it arrives. */
+.ice-forming {
+  animation: ice-form 2.4s ease-out both;
+}
+
+.ice-glint {
+  animation: ice-glint 2.6s steps(6) infinite;
+}
+
+/* Land changes hands as a wash of the new colour, not a cut. */
+.territory .land,
+.territory .land-band {
+  transition:
+    fill 0.7s ease,
+    stroke 0.7s ease;
+}
+
+html.still .river-flow,
+html.still .ice-glint,
+html.still .ice-forming {
+  animation: none;
+}
+
+@keyframes river-flow {
+  to {
+    stroke-dashoffset: -0.16;
+  }
+}
+
+@keyframes ice-form {
+  0% {
+    stroke: #3f9bd0;
+    stroke-width: 0.06;
+  }
+  60% {
+    stroke: #c9e8f8;
+  }
+  100% {
+    stroke: #eaf5fc;
+  }
+}
+
+@keyframes ice-glint {
+  0%,
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    opacity: 0.45;
+    stroke-dashoffset: -0.065;
+  }
+}
+
 .blizzard-forecast,
 .ice-forecast,
 .blockade-forecast {
@@ -3347,4 +3418,447 @@ kbd {
 .tally-chip.loss {
   background: rgba(238, 111, 102, 0.18);
   color: var(--bad);
+}
+
+/* ==========================================================================================
+   Campaign, record and honours
+   ========================================================================================== */
+
+.banner.info {
+  background: rgba(169, 218, 243, 0.12);
+  border: 1px solid rgba(169, 218, 243, 0.4);
+  color: var(--frost);
+  font-weight: 500;
+}
+
+.mode-grid .mode-card:first-child:nth-last-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.scenario-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scenario-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  text-align: left;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+
+.scenario-card:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--panel-3);
+}
+
+.scenario-card.on {
+  border-color: var(--gold);
+  background: rgba(227, 183, 82, 0.1);
+}
+
+.scenario-card:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.scenario-no {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--panel-3);
+  color: var(--gold);
+  font: 700 15px var(--font-ui);
+}
+
+.scenario-card.on .scenario-no {
+  background: var(--gold);
+  color: #1d1505;
+}
+
+.scenario-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.scenario-text strong {
+  font: 700 19px/1.15 var(--font-display);
+}
+
+.scenario-text span {
+  color: var(--ink-dim);
+  font-size: 13.5px;
+}
+
+.scenario-medal {
+  flex: none;
+  font-size: 24px;
+}
+
+.bronze {
+  --medal: #c98a52;
+}
+
+.silver {
+  --medal: #cfd8e0;
+}
+
+.gold {
+  --medal: #f0c75e;
+}
+
+.scenario-medal,
+.medal-cell {
+  color: var(--medal, var(--ink-faint));
+}
+
+.briefing-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.briefing-head .map-thumb-wrap {
+  flex: none;
+  width: 104px;
+  height: 78px;
+  border-radius: var(--radius-sm);
+}
+
+.briefing-head h3 {
+  font: 700 26px/1.1 var(--font-display);
+}
+
+.briefing-facts {
+  color: var(--ink-dim);
+  font-size: 13.5px;
+}
+
+.briefing-text {
+  padding: 12px 14px;
+  border-left: 3px solid var(--gold-deep);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: rgba(245, 236, 214, 0.06);
+  font: 500 italic 18px/1.4 var(--font-display);
+}
+
+.medal-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.medal-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-dim);
+  font-size: 14.5px;
+}
+
+.medal-row .icon {
+  color: var(--medal);
+  font-size: 18px;
+  opacity: 0.45;
+}
+
+.medal-row strong {
+  min-width: 52px;
+  color: var(--ink);
+}
+
+.medal-row.got .icon {
+  opacity: 1;
+}
+
+.medal-row.got::after {
+  content: "earned";
+  margin-left: auto;
+  color: var(--good);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* --- Your record -------------------------------------------------------------------------- */
+
+.profile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile h3 {
+  margin-top: 8px;
+  font: 700 21px/1.1 var(--font-display);
+}
+
+.profile-rank {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.profile-rank h3 {
+  margin: 0;
+  font-size: 32px;
+}
+
+.profile-crest {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: #2a2218;
+  color: var(--gold);
+  font-size: 30px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 0;
+}
+
+.stat-grid > div {
+  padding: 8px 10px;
+  border: 1px solid var(--paper-line);
+  border-radius: var(--radius-sm);
+  background: rgba(60, 44, 20, 0.05);
+}
+
+.stat-grid dt {
+  color: var(--paper-dim);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.stat-grid dd {
+  margin: 0;
+  font: 700 23px/1.2 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-grid dd small {
+  color: var(--paper-dim);
+  font: 600 12px var(--font-ui);
+}
+
+@media (max-width: 520px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.medal-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.medal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+  padding: 6px 0 3px;
+  border-radius: var(--radius-sm);
+  background: #2a2218;
+  font-size: 22px;
+}
+
+.medal-cell.none {
+  color: rgba(255, 255, 255, 0.22);
+}
+
+.medal-cell span {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--paper-line);
+}
+
+.history-result {
+  flex: none;
+  width: 44px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.history-row.won .history-result {
+  color: #2d7a4c;
+}
+
+.history-row.lost .history-result {
+  color: #a23d36;
+}
+
+.history-what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.history-what span,
+.history-when {
+  color: var(--paper-dim);
+  font-size: 13px;
+}
+
+.history-when {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.history-when .up {
+  color: #2d7a4c;
+}
+
+.history-when .down {
+  color: #a23d36;
+}
+
+/* --- Honours on the result screen --------------------------------------------------------- */
+
+.honour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--medal, var(--gold)) 55%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--medal, var(--gold)) 12%, transparent);
+}
+
+.honour p,
+p.honour {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.honour .icon {
+  align-self: center;
+  color: var(--medal, var(--gold));
+  font-size: 22px;
+}
+
+.honour strong {
+  font: 700 21px/1.1 var(--font-display);
+}
+
+.honour span {
+  opacity: 0.8;
+  font-size: 14px;
+}
+
+p.honour.up span {
+  color: var(--good);
+  font-weight: 700;
+  opacity: 1;
+}
+
+p.honour.down span {
+  color: var(--bad);
+  font-weight: 700;
+  opacity: 1;
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--ink-dim);
+  font: 500 italic 22px var(--font-display);
+}
+
+.honour.campaign {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.honour.campaign p {
+  display: block;
+  flex: none;
+}
+
+.honour.campaign p .icon {
+  margin-right: 6px;
+  vertical-align: -4px;
+}
+
+.honour.campaign p span {
+  display: block;
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .home-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .home-head-actions {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .home-head-actions .btn {
+    padding: 6px 10px;
+    font-size: 13.5px;
+  }
 }
