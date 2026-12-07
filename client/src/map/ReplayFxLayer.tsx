@@ -20,6 +20,8 @@ export interface ReplayFx {
   readonly events: readonly DispatchEvent[];
   /** For the opening beat: every march in the round, drawn at once. */
   readonly marches: readonly RevealedMarch[];
+  /** After the opening beat: columns still waiting on their arrows while this beat plays. */
+  readonly pending: readonly RevealedMarch[];
   readonly beatMs: number;
 }
 
@@ -261,76 +263,92 @@ export function ReplayFxLayer(props: ReplayFxLayerProps) {
         {fx.kind === "reveal" ? (
           <OrdersReveal marches={fx.marches} t={t} layer={props} />
         ) : (
-          fx.events.map((event, index) => <Fragment key={index}>{renderEvent(event, t, props)}</Fragment>)
+          <>
+            {fx.pending.map((march, index) => (
+              <MarchArrow key={`wait-${index}`} march={march} draw={1} pop={1} opacity={0.82} layer={props} />
+            ))}
+            {fx.events.map((event, index) => (
+              <Fragment key={index}>{renderEvent(event, t, props)}</Fragment>
+            ))}
+          </>
         )}
       </FxScale.Provider>
     </g>
   );
 }
 
+/** How far along its arrow a column waits until its turn comes. */
+const PARK = 0.34;
+/** How far along the curve the arrow is drawn; the head stops short of the target's badge. */
+const REACH = 0.8;
+
 /**
- * The opening beat: every commander's marches appear on the map in the same instant, so
- * the table sees who went where before a single shot is fired.
+ * One ordered march: the arrow, and the column standing on it. `draw` runs 0 to 1 as the
+ * arrow is drawn out of its territory; `chip` moves the column along from where it waits.
+ */
+function MarchArrow(props: {
+  march: Pick<RevealedMarch, "playerId" | "fromId" | "toId" | "troops">;
+  draw: number;
+  /** Scale of the column's badge as it steps out, 0 to 1. */
+  pop: number;
+  opacity: number;
+  layer: ReplayFxLayerProps;
+  /** Hide the waiting column when the beat is moving it itself. */
+  bare?: boolean;
+}) {
+  const { march, draw, layer } = props;
+  const u = useContext(FxScale);
+  if (props.opacity <= 0) return null;
+  const from = layer.geom.get(march.fromId)?.centroid;
+  const to = layer.geom.get(march.toId)?.centroid;
+  if (!from || !to) return null;
+  const colors = playerColors(layer.state, march.playerId);
+  const d = curvedArrowPath(from, to);
+  const head = arrowPoint(from, to, REACH * draw);
+  const behind = arrowPoint(from, to, Math.max(0, REACH * draw - 0.06));
+  const angle = (Math.atan2(head.y - behind.y, head.x - behind.x) * 180) / Math.PI;
+  return (
+    <g opacity={props.opacity}>
+      <path d={d} pathLength={1} fill="none" stroke={CREAM} strokeWidth={0.17 * u} strokeLinecap="round" strokeDasharray={`${REACH * draw} 1`} />
+      <path d={d} pathLength={1} fill="none" stroke={colors.fill} strokeWidth={0.1 * u} strokeLinecap="round" strokeDasharray={`${REACH * draw} 1`} />
+      {draw > 0.05 && (
+        <polygon
+          points="0.17,0 -0.09,-0.13 -0.09,0.13"
+          transform={`translate(${head.x} ${head.y}) rotate(${angle}) scale(${u})`}
+          fill={colors.fill}
+          stroke={CREAM}
+          strokeWidth={0.035}
+          strokeLinejoin="round"
+        />
+      )}
+      {!props.bare && (
+        <Token at={arrowPoint(from, to, PARK * draw)} fill={colors.fill} stroke={colors.stroke} label={march.troops} scale={0.85 * props.pop} />
+      )}
+    </g>
+  );
+}
+
+/**
+ * The opening beat: every commander's marches appear on the map in the same instant, and
+ * each column steps out of its territory onto its arrow. They stay there, in view, until
+ * the beat that plays each one out.
  */
 function OrdersReveal(props: { marches: readonly RevealedMarch[]; t: number; layer: ReplayFxLayerProps }) {
   const { marches, t, layer } = props;
-  const u = useContext(FxScale);
-  const draw = easeInOut(seg(t, 0.06, 0.5));
-  const opacity = envelope(seg(t, 0, 1), 0.06, 0.86);
-  if (opacity <= 0) return null;
-  const reach = 0.8;
+  const draw = easeInOut(seg(t, 0.06, 0.55));
   return (
-    <g opacity={opacity}>
-      {marches.map((march, index) => {
-        const from = layer.geom.get(march.fromId)?.centroid;
-        const to = layer.geom.get(march.toId)?.centroid;
-        if (!from || !to) return null;
-        const colors = playerColors(layer.state, march.playerId);
-        const d = curvedArrowPath(from, to);
-        const head = arrowPoint(from, to, reach * draw);
-        const behind = arrowPoint(from, to, Math.max(0, reach * draw - 0.06));
-        const angle = (Math.atan2(head.y - behind.y, head.x - behind.x) * 180) / Math.PI;
-        return (
-          <g key={index}>
-            <path
-              d={d}
-              pathLength={1}
-              fill="none"
-              stroke={CREAM}
-              strokeWidth={0.17 * u}
-              strokeLinecap="round"
-              strokeDasharray={`${reach * draw} 1`}
-            />
-            <path
-              d={d}
-              pathLength={1}
-              fill="none"
-              stroke={colors.fill}
-              strokeWidth={0.1 * u}
-              strokeLinecap="round"
-              strokeDasharray={`${reach * draw} 1`}
-            />
-            {draw > 0.05 && (
-              <polygon
-                points="0.17,0 -0.09,-0.13 -0.09,0.13"
-                transform={`translate(${head.x} ${head.y}) rotate(${angle}) scale(${u})`}
-                fill={colors.fill}
-                stroke={CREAM}
-                strokeWidth={0.035}
-                strokeLinejoin="round"
-              />
-            )}
-            <Token
-              at={arrowPoint(from, to, 0.34 * draw)}
-              fill={colors.fill}
-              stroke={colors.stroke}
-              label={march.troops}
-              scale={0.85 * easeOutBack(seg(t, 0.02, 0.2))}
-            />
-          </g>
-        );
-      })}
-    </g>
+    <>
+      {marches.map((march, index) => (
+        <MarchArrow
+          key={index}
+          march={march}
+          draw={draw}
+          pop={easeOutBack(seg(t, 0.02, 0.22))}
+          opacity={0.82 + 0.18 * (1 - seg(t, 0.7, 1))}
+          layer={layer}
+        />
+      ))}
+    </>
   );
 }
 
@@ -450,23 +468,18 @@ function renderEvent(event: DispatchEvent, t: number, props: ReplayFxLayerProps)
       const stopB = { x: mid.x + u.x * gap, y: mid.y + u.y * gap };
       const run = easeInOut(seg(t, 0.05, 0.42));
       const tokenOpacity = 1 - seg(t, 0.44, 0.6);
+      const waitA = arrowPoint(a, b, PARK);
+      const waitB = arrowPoint(b, a, PARK);
+      const arrows = 0.82 * (1 - seg(t, 0.2, 0.44));
       const colA = playerColors(state, event.sideA.playerId);
       const colB = playerColors(state, event.sideB.playerId);
       const mutual = event.result === "mutual_annihilation";
       return (
         <>
-          <line
-            x1={a.x}
-            y1={a.y}
-            x2={b.x}
-            y2={b.y}
-            stroke={CREAM}
-            strokeWidth={0.05}
-            strokeDasharray="0.12 0.1"
-            opacity={0.7 * envelope(seg(t, 0, 0.9), 0.1, 0.6)}
-          />
-          <Token at={lerp(a, stopA, run)} fill={colA.fill} stroke={colA.stroke} label={event.sideA.troopsIn} opacity={tokenOpacity} />
-          <Token at={lerp(b, stopB, run)} fill={colB.fill} stroke={colB.stroke} label={event.sideB.troopsIn} opacity={tokenOpacity} />
+          <MarchArrow march={{ playerId: event.sideA.playerId, fromId: event.territoryA, toId: event.territoryB, troops: 0 }} draw={1} pop={1} opacity={arrows} layer={props} bare />
+          <MarchArrow march={{ playerId: event.sideB.playerId, fromId: event.territoryB, toId: event.territoryA, troops: 0 }} draw={1} pop={1} opacity={arrows} layer={props} bare />
+          <Token at={lerp(waitA, stopA, run)} fill={colA.fill} stroke={colA.stroke} label={event.sideA.troopsIn} scale={0.85 + 0.15 * run} opacity={tokenOpacity} />
+          <Token at={lerp(waitB, stopB, run)} fill={colB.fill} stroke={colB.stroke} label={event.sideB.troopsIn} scale={0.85 + 0.15 * run} opacity={tokenOpacity} />
           <Flash
             p={seg(t, 0.38, 0.6)}
             bounds={props.bounds}
@@ -493,39 +506,24 @@ function renderEvent(event: DispatchEvent, t: number, props: ReplayFxLayerProps)
       if (!from || !to) return null;
       const colors = playerColors(state, event.playerId);
       const travel = easeInOut(seg(t, 0.05, 0.72));
-      const pos = arrowPoint(from, to, travel);
-      const d = curvedArrowPath(from, to);
-      const trailOpacity = 1 - seg(t, 0.88, 1);
+      const pos = arrowPoint(from, to, PARK + (1 - PARK) * travel);
       return (
         <>
-          <g opacity={trailOpacity}>
-            <path
-              d={d}
-              pathLength={1}
-              fill="none"
-              stroke={CREAM}
-              strokeWidth={0.13}
-              strokeLinecap="round"
-              strokeDasharray="1 1"
-              strokeDashoffset={1 - travel}
-            />
-            <path
-              d={d}
-              pathLength={1}
-              fill="none"
-              stroke={colors.fill}
-              strokeWidth={0.07}
-              strokeLinecap="round"
-              strokeDasharray="1 1"
-              strokeDashoffset={1 - travel}
-            />
-          </g>
+          <MarchArrow
+            march={{ playerId: event.playerId, fromId: event.fromId, toId: event.toId, troops: 0 }}
+            draw={1}
+            pop={1}
+            opacity={0.82 * (1 - seg(t, 0.45, 0.8))}
+            layer={props}
+            bare
+          />
           <Token
             at={pos}
             fill={colors.fill}
             stroke={colors.stroke}
             label={event.troopCount}
-            opacity={t < 0.05 ? 0 : 1 - seg(t, 0.76, 0.9)}
+            scale={0.85 + 0.15 * travel}
+            opacity={1 - seg(t, 0.76, 0.9)}
           />
           <Ripple at={to} p={seg(t, 0.7, 1)} color={colors.stroke} maxR={0.7} />
           <FloatText at={{ x: to.x, y: to.y - 0.15 }} p={seg(t, 0.72, 1)} text={`+${event.troopCount}`} color="#c6f0cb" />
@@ -564,14 +562,26 @@ function renderEvent(event: DispatchEvent, t: number, props: ReplayFxLayerProps)
             };
             const colors = playerColors(state, side.playerId);
             return (
-              <Token
-                key={`atk-${side.fromTerritoryId}-${i}`}
-                at={lerp(from, stop, march)}
-                fill={colors.fill}
-                stroke={colors.stroke}
-                label={side.troopsIn}
-                opacity={tokenOpacity}
-              />
+              <Fragment key={`atk-${side.fromTerritoryId}-${i}`}>
+                {side.playerId !== null && side.fromTerritoryId !== null && (
+                  <MarchArrow
+                    march={{ playerId: side.playerId, fromId: side.fromTerritoryId, toId: event.territoryId, troops: 0 }}
+                    draw={1}
+                    pop={1}
+                    opacity={0.82 * (1 - seg(t, 0.12, 0.36))}
+                    layer={props}
+                    bare
+                  />
+                )}
+                <Token
+                  at={lerp(arrowPoint(from, c, PARK), stop, march)}
+                  fill={colors.fill}
+                  stroke={colors.stroke}
+                  label={side.troopsIn}
+                  scale={0.85 + 0.15 * march}
+                  opacity={tokenOpacity}
+                />
+              </Fragment>
             );
           })}
           {defenders.map((side, i) => {

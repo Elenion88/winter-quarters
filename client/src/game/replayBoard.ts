@@ -3,8 +3,9 @@
  * map the players planned on and reveals the outcome territory by territory, as each
  * one's last event plays, instead of showing the finished round from the first frame.
  *
- * Every territory always shows a true state (before or after the round), never an
- * invented in-between number.
+ * Until its last event lands a territory shows what is standing in it at that moment: its
+ * garrison, plus militia and friendly columns that have arrived, less the columns that have
+ * marched out and are waiting on their arrows.
  */
 import type { DispatchEvent, MatchState, TerritoryId } from "@winter-quarters/core-sim";
 import type { FogBand } from "./describe";
@@ -46,8 +47,23 @@ export function boardAt(
   after: Board,
   events: readonly DispatchEvent[],
   committed: number,
+  /** Troops that have left each territory, once the marches have been revealed. */
+  departed?: ReadonlyMap<TerritoryId, number>,
 ): Board {
   if (committed >= events.length) return after;
+  const arrived = new Map<TerritoryId, number>();
+  for (let index = 0; index < committed; index += 1) {
+    const event = events[index]!;
+    if (event.type === "EVENT_REINFORCE") {
+      arrived.set(event.territoryId, (arrived.get(event.territoryId) ?? 0) + event.troopCount);
+    } else if (event.type === "EVENT_MARCH_ARRIVE" && event.movement === "friendly_transfer") {
+      arrived.set(event.toId, (arrived.get(event.toId) ?? 0) + event.troopCount);
+    }
+  }
+  const standing = (tile: MatchState["territories"][number]) => {
+    const change = (arrived.get(tile.territoryId) ?? 0) - (departed?.get(tile.territoryId) ?? 0);
+    return change === 0 ? tile : { ...tile, troopCount: Math.max(1, tile.troopCount + change) };
+  };
   const lastTouch = new Map<TerritoryId, number>();
   events.forEach((event, index) => {
     for (const id of eventTerritories(event)) lastTouch.set(id, index);
@@ -58,7 +74,7 @@ export function boardAt(
   };
   const beforeTiles = new Map(before.state.territories.map((t) => [t.territoryId, t] as const));
   const territories = after.state.territories.map((tile) =>
-    settled(tile.territoryId) ? tile : (beforeTiles.get(tile.territoryId) ?? tile),
+    settled(tile.territoryId) ? tile : standing(beforeTiles.get(tile.territoryId) ?? tile),
   );
 
   let fogBands: Record<string, FogBand> | undefined;

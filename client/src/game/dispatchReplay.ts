@@ -14,7 +14,7 @@ const QUIET_ROUND_MS = 1800;
 
 /**
  * One moment of the replay.
- *  - reveal: every commander's marches drawn at once, before anything resolves
+ *  - reveal: every commander's marches drawn at once; the columns step out and wait on their arrows
  *  - muster / dig / moves: routine events of one kind, shown together
  *  - clash / battle: one fight, on its own
  *  - weather: the turn of the weather
@@ -34,6 +34,10 @@ export interface RevealedMarch {
   readonly fromId: TerritoryId;
   readonly toId: TerritoryId;
   readonly troops: number;
+  /** Indexes into the log of the events that play this march out, in order. */
+  readonly events: readonly number[];
+  /** Troops left after a border clash, if it fought one. */
+  readonly afterClash?: number;
 }
 
 const GROUPED: Partial<Record<DispatchEvent["type"], BeatKind>> = {
@@ -44,7 +48,7 @@ const GROUPED: Partial<Record<DispatchEvent["type"], BeatKind>> = {
 
 /** How long each kind of beat is on screen (ms). Fights get room to breathe. */
 const BEAT_MS: Record<BeatKind, number> = {
-  reveal: 2200,
+  reveal: 1900,
   muster: 1300,
   dig: 1200,
   moves: 1600,
@@ -71,34 +75,66 @@ export const LANDS_AT: Record<BeatKind, number> = {
 const EVENTS_BUDGET_MS = 20000;
 const MIN_BEAT_SCALE = 0.6;
 
-/** Every march in the round, as ordered. Battles only record one origin per attacker. */
+/**
+ * Every march in the round, as ordered, with the events that play it out. Battles only
+ * record one origin per attacker, and a column that wins a border clash fights again.
+ */
 export function revealedMarches(events: readonly DispatchEvent[]): RevealedMarch[] {
-  const marches: RevealedMarch[] = [];
-  for (const event of events) {
+  const marches: { playerId: PlayerId; fromId: TerritoryId; toId: TerritoryId; troops: number; events: number[]; afterClash?: number }[] = [];
+  const note = (index: number, playerId: PlayerId, fromId: TerritoryId, toId: TerritoryId, troops: number) => {
+    let march = marches.find((m) => m.playerId === playerId && m.fromId === fromId && m.toId === toId);
+    if (!march) {
+      march = { playerId, fromId, toId, troops, events: [] };
+      marches.push(march);
+    }
+    march.events.push(index);
+    return march;
+  };
+  events.forEach((event, index) => {
     if (event.type === "EVENT_BORDER_CLASH") {
-      marches.push({ playerId: event.sideA.playerId, fromId: event.territoryA, toId: event.territoryB, troops: event.sideA.troopsIn });
-      marches.push({ playerId: event.sideB.playerId, fromId: event.territoryB, toId: event.territoryA, troops: event.sideB.troopsIn });
+      note(index, event.sideA.playerId, event.territoryA, event.territoryB, event.sideA.troopsIn).afterClash = event.sideA.troopsOut;
+      note(index, event.sideB.playerId, event.territoryB, event.territoryA, event.sideB.troopsIn).afterClash = event.sideB.troopsOut;
     } else if (event.type === "EVENT_MARCH_ARRIVE" && event.movement === "friendly_transfer") {
-      marches.push({ playerId: event.playerId, fromId: event.fromId, toId: event.toId, troops: event.troopCount });
+      note(index, event.playerId, event.fromId, event.toId, event.troopCount);
     } else if (event.type === "EVENT_BATTLE_RESULT") {
       for (const side of event.sides) {
         if (side.fromTerritoryId === null || side.playerId === null) continue;
-        // A column that won a border clash first is already drawn.
-        if (marches.some((m) => m.playerId === side.playerId && m.fromId === side.fromTerritoryId && m.toId === event.territoryId)) continue;
-        marches.push({ playerId: side.playerId, fromId: side.fromTerritoryId, toId: event.territoryId, troops: side.troopsIn });
+        note(index, side.playerId, side.fromTerritoryId, event.territoryId, side.troopsIn);
       }
     }
-  }
+  });
   return marches;
+}
+
+/**
+ * The columns still standing on their arrows while a beat plays: ordered, not yet resolved,
+ * and not part of this beat. A column that has already won a clash shows its survivors.
+ */
+export function pendingMarches(marches: readonly RevealedMarch[], beat: Beat): RevealedMarch[] {
+  const start = beat.commits - beat.events.length;
+  const pending: RevealedMarch[] = [];
+  for (const march of marches) {
+    const last = march.events[march.events.length - 1] ?? -1;
+    if (last < beat.commits) continue;
+    if (march.events.some((index) => index >= start && index < beat.commits)) continue;
+    const fought = march.afterClash !== undefined && (march.events[0] ?? 0) < start;
+    pending.push(fought ? { ...march, troops: march.afterClash ?? march.troops } : march);
+  }
+  return pending;
 }
 
 /** Cut the log into beats: routine events of a kind together, each fight alone. */
 export function buildBeats(events: readonly DispatchEvent[]): Beat[] {
   const beats: Beat[] = [];
-  if (revealedMarches(events).length > 0) beats.push({ kind: "reveal", events: [], commits: 0 });
+  // Militia and digging in come first; the marches are revealed once those have landed.
+  let reveal = revealedMarches(events).length > 0;
   let index = 0;
   while (index < events.length) {
     const event = events[index]!;
+    if (reveal && event.type !== "EVENT_REINFORCE" && event.type !== "EVENT_ENTRENCH") {
+      beats.push({ kind: "reveal", events: [], commits: index });
+      reveal = false;
+    }
     const group = GROUPED[event.type];
     if (group) {
       let end = index + 1;

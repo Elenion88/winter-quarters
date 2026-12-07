@@ -11,6 +11,7 @@ import {
   beatFocus,
   buildTimeline,
   committedAt,
+  pendingMarches,
   revealedMarches,
   type Beat,
 } from "./dispatchReplay";
@@ -30,6 +31,8 @@ export interface ReplayPlayback {
   readonly finished: boolean;
   /** How many events have landed on the board. */
   readonly committed: number;
+  /** Troops that have marched out of each territory so far (empty until the reveal). */
+  readonly departed: ReadonlyMap<TerritoryId, number>;
   readonly fx: ReplayFx | null;
   /** Territories the camera should close in on, or null for the whole map. */
   readonly focus: readonly TerritoryId[] | null;
@@ -62,6 +65,10 @@ export function useReplay(input: {
     const timeline = buildTimeline(events);
     const marches = revealedMarches(events);
     const count = timeline.beats.length;
+    const revealIndex = timeline.beats.findIndex((beat) => beat.kind === "reveal");
+    const none: ReadonlyMap<TerritoryId, number> = new Map();
+    const left = new Map<TerritoryId, number>();
+    for (const march of marches) left.set(march.fromId, (left.get(march.fromId) ?? 0) + march.troops);
     const totalMs = timeline.totalMs + REPLAY_CAMERA_LEAD_IN_MS;
     const startAt = performance.now() + REPLAY_CAMERA_LEAD_IN_MS;
     let frameId = 0;
@@ -76,6 +83,7 @@ export function useReplay(input: {
       beat: null,
       finished: false,
       committed: 0,
+      departed: none,
       fx: null,
       focus: null,
       totalMs,
@@ -112,12 +120,14 @@ export function useReplay(input: {
             beat,
             finished: count > 0 && index >= count,
             committed,
+            departed: revealIndex >= 0 && index >= revealIndex ? left : none,
             fx: beat
               ? {
                   key: runKey * 10_000 + index,
                   kind: beat.kind,
                   events: beat.events,
                   marches: beat.kind === "reveal" ? marches : [],
+                  pending: revealIndex >= 0 && index > revealIndex ? pendingMarches(marches, beat) : [],
                   beatMs: timeline.durations[index] ?? 1,
                 }
               : null,

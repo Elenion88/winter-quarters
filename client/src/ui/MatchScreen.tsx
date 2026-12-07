@@ -202,8 +202,8 @@ export function MatchScreen(props: MatchScreenProps) {
   const board: Board = useMemo(() => {
     const after: Board = { state, fogBands: props.fogBands };
     if (!record || !record.before) return after;
-    return boardAt(record.before, after, record.events, playback?.committed ?? 0);
-  }, [state, props.fogBands, record, playback?.committed]);
+    return boardAt(record.before, after, record.events, playback?.committed ?? 0, playback?.departed);
+  }, [state, props.fogBands, record, playback?.committed, playback?.departed]);
 
   // --- Planning --------------------------------------------------------------------------
   const planningLive = mode === "planning" && !rewatch;

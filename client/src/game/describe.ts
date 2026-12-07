@@ -573,8 +573,8 @@ export function describeBeat(
   const single = beat.events.length === 1 ? beat.events[0]! : null;
   if (beat.kind === "reveal") {
     return {
-      title: "The orders are opened",
-      detail: `${marches} ${marches === 1 ? "column is" : "columns are"} on the march. Everything happens at once.`,
+      title: "The columns step off",
+      detail: `${marches} ${marches === 1 ? "column is" : "columns are"} on the march. Each waits on its arrow until its turn.`,
       tone: "clash",
       playerId: null,
     };

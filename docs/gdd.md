@@ -349,9 +349,12 @@ Two columns that meet on a bridge no longer both take the river penalty; it canc
 - **Tutorial.** A guided first battle on The Crossing against a Recruit, fog off, fixed
   weather. The coach card (`client/src/ui/Coach.tsx`) is driven by what the player has done,
   not by a script.
-- **Replay.** The log is cut into beats: an opening beat draws every march at once, routine
-  events of one kind share a beat, each fight has its own and the camera closes in on it, and
-  the replay ends on a tally of ground taken and troops lost.
+- **Replay.** One continuous playout in the order things happen. Militia land and trenches
+  are dug first. Then every march is drawn at once and its column steps out of its territory,
+  whose count drops by what left. The arrows stay on the map and each column waits on its
+  arrow until its own beat, when it carries on from where it stands; the arrow goes as the
+  march resolves, so what is still drawn is what is still to come. Each fight has its own
+  beat with the camera on it, and the replay ends on a tally of ground taken and troops lost.
 - **Online.** Tables and waiting rooms are saved to `DATA_DIR/tables.json` (default
   `~/.local/share/frost`) about once a second and restored at start, so a deploy no longer
   ends a war. Friends seats are held for 72 hours. After a minute away, anyone at the table
