@@ -3,6 +3,7 @@
  * weather is doing, and what just happened. Presentation only; nothing here feeds back
  * into the rules engine.
  */
+import type { Beat } from "./dispatchReplay";
 import {
   CONQUEST_THRESHOLD_RATIO,
   LANDMARK_DOMINION_DEADLINE_ROUND,
@@ -558,4 +559,74 @@ export function describeEvent(
       };
     }
   }
+}
+
+/** The caption for one beat of the replay, which may cover several routine events at once. */
+export function describeBeat(
+  beat: Beat,
+  marches: number,
+  map: MapGraph,
+  state: MatchState,
+  you: PlayerId | null,
+): EventLine {
+  const who = (id: PlayerId | null) => playerName(state, id, you);
+  const single = beat.events.length === 1 ? beat.events[0]! : null;
+  if (beat.kind === "reveal") {
+    return {
+      title: "The orders are opened",
+      detail: `${marches} ${marches === 1 ? "column is" : "columns are"} on the march. Everything happens at once.`,
+      tone: "clash",
+      playerId: null,
+    };
+  }
+  if (single) return describeEvent(single, map, state, you);
+
+  /** "You: a, b. Crimson: c." from one phrase per event, in seat order. */
+  const perPlayer = (phrase: (event: DispatchEvent) => { playerId: PlayerId; text: string } | null): string => {
+    const lines = new Map<PlayerId, string[]>();
+    for (const event of beat.events) {
+      const entry = phrase(event);
+      if (!entry) continue;
+      lines.set(entry.playerId, [...(lines.get(entry.playerId) ?? []), entry.text]);
+    }
+    return state.players
+      .filter((player) => lines.has(player.playerId))
+      .map((player) => `${who(player.playerId)}: ${lines.get(player.playerId)!.join(", ")}.`)
+      .join(" ");
+  };
+
+  if (beat.kind === "muster") {
+    return {
+      title: "Militia muster",
+      detail: perPlayer((event) =>
+        event.type === "EVENT_REINFORCE"
+          ? { playerId: event.playerId, text: `+${event.troopCount} at ${territoryName(map, event.territoryId)}` }
+          : null,
+      ),
+      tone: "neutral",
+      playerId: null,
+    };
+  }
+  if (beat.kind === "dig") {
+    return {
+      title: "Earthworks go up",
+      detail: perPlayer((event) =>
+        event.type === "EVENT_ENTRENCH"
+          ? { playerId: event.playerId, text: territoryName(map, event.territoryId) }
+          : null,
+      ),
+      tone: "neutral",
+      playerId: null,
+    };
+  }
+  return {
+    title: "Columns move up behind the lines",
+    detail: perPlayer((event) =>
+      event.type === "EVENT_MARCH_ARRIVE"
+        ? { playerId: event.playerId, text: `${event.troopCount} to ${territoryName(map, event.toId)}` }
+        : null,
+    ),
+    tone: "neutral",
+    playerId: null,
+  };
 }

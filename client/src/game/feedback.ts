@@ -280,6 +280,15 @@ export function playSealStamp(): void {
   sample(ac, "thud", { gain: 0.45, rate: 0.75, vary: 0.03, room: 0.2, delay: 0.01 });
 }
 
+/** The sealed orders are opened: dispatches unfold on the table, then a drum. */
+export function playOrdersRevealed(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "page", { gain: 0.4, rate: 0.95, vary: 0.05, room: 0.2, pan: -0.3 });
+  sample(ac, "page", { gain: 0.36, rate: 1.1, vary: 0.05, room: 0.2, pan: 0.3, delay: 0.16 });
+  sample(ac, "thud", { gain: 0.5, rate: 0.6, vary: 0.02, room: 0.5, delay: 0.42 });
+}
+
 /** A signal dropped on the map: a small bell. */
 export function playPingDrop(): void {
   const ac = ready();

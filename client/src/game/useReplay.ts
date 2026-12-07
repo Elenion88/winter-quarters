@@ -5,32 +5,34 @@
 import type { DispatchEvent, MapGraph, TerritoryId } from "@winter-quarters/core-sim";
 import { useEffect, useRef, useState } from "react";
 import type { ReplayFx } from "../map/ReplayFxLayer";
-import { REPLAY_CAMERA_LEAD_IN_MS, buildTimeline, frameAt } from "./dispatchReplay";
-import { playDispatchEvent } from "./feedback";
+import {
+  REPLAY_CAMERA_LEAD_IN_MS,
+  beatAt,
+  beatFocus,
+  buildTimeline,
+  committedAt,
+  revealedMarches,
+  type Beat,
+} from "./dispatchReplay";
+import { playDispatchEvent, playOrdersRevealed } from "./feedback";
 import { pulse } from "./haptics";
-
-/** How far through its beat an event's outcome appears on the board. */
-const LANDS_AT: Record<DispatchEvent["type"], number> = {
-  EVENT_ENTRENCH: 0.4,
-  EVENT_REINFORCE: 0.45,
-  EVENT_BORDER_CLASH: 0.6,
-  EVENT_MARCH_ARRIVE: 0.72,
-  EVENT_BATTLE_RESULT: 0.5,
-  EVENT_WEATHER_SHIFT: 0.3,
-};
 
 export interface ReplayPlayback {
   /** Changes for every run, so progress animations restart. */
   readonly runKey: number;
   /** False while the camera pulls back before the first beat. */
   readonly rolling: boolean;
-  /** Index of the beat on screen; -1 before the first. */
+  /** Index of the beat on screen; -1 before the first, `count` while the tally is up. */
   readonly index: number;
   readonly count: number;
-  readonly event: DispatchEvent | null;
+  readonly beat: Beat | null;
+  /** True once every beat has played and the round's tally is on screen. */
+  readonly finished: boolean;
   /** How many events have landed on the board. */
   readonly committed: number;
   readonly fx: ReplayFx | null;
+  /** Territories the camera should close in on, or null for the whole map. */
+  readonly focus: readonly TerritoryId[] | null;
   readonly totalMs: number;
 }
 
@@ -58,49 +60,68 @@ export function useReplay(input: {
     runs.current += 1;
     const runKey = runs.current;
     const timeline = buildTimeline(events);
+    const marches = revealedMarches(events);
+    const count = timeline.beats.length;
     const totalMs = timeline.totalMs + REPLAY_CAMERA_LEAD_IN_MS;
     const startAt = performance.now() + REPLAY_CAMERA_LEAD_IN_MS;
     let frameId = 0;
     let lastIndex = -2;
     let lastCommitted = -1;
     let rolling = false;
-    setPlayback({ runKey, rolling: false, index: -1, count: events.length, event: null, committed: 0, fx: null, totalMs });
+    setPlayback({
+      runKey,
+      rolling: false,
+      index: -1,
+      count,
+      beat: null,
+      finished: false,
+      committed: 0,
+      fx: null,
+      focus: null,
+      totalMs,
+    });
 
     const tick = (now: number) => {
       const elapsed = now - startAt;
       if (elapsed >= 0) {
-        const frame = frameAt(events, elapsed, timeline);
-        let committed = 0;
-        for (let i = 0; i < events.length; i += 1) {
-          const landsAt = (timeline.starts[i] ?? 0) + (timeline.durations[i] ?? 0) * LANDS_AT[events[i]!.type];
-          if (elapsed < landsAt) break;
-          committed = i + 1;
-        }
-        if (!rolling || frame.eventIndex !== lastIndex || committed !== lastCommitted) {
-          if (frame.eventIndex !== lastIndex && frame.event) {
+        const index = beatAt(timeline, elapsed);
+        const beat = index >= 0 && index < count ? timeline.beats[index]! : null;
+        const committed = committedAt(timeline, elapsed);
+        if (!rolling || index !== lastIndex || committed !== lastCommitted) {
+          if (index !== lastIndex && beat) {
             const ctx = live.current;
-            playDispatchEvent(frame.event, { map: ctx.map, ownedTerritoryIds: ctx.ownedTerritoryIds, you: ctx.you });
+            const first = beat.events[0];
+            if (beat.kind === "reveal") playOrdersRevealed();
+            else if (first) playDispatchEvent(first, { map: ctx.map, ownedTerritoryIds: ctx.ownedTerritoryIds, you: ctx.you });
             if (
-              frame.event.type === "EVENT_BATTLE_RESULT" &&
+              first?.type === "EVENT_BATTLE_RESULT" &&
               ctx.you !== null &&
-              frame.event.sides.some((side) => side.playerId === ctx.you)
+              first.sides.some((side) => side.playerId === ctx.you)
             ) {
               pulse("majorBattle");
             }
           }
           rolling = true;
-          lastIndex = frame.eventIndex;
+          lastIndex = index;
           lastCommitted = committed;
           setPlayback({
             runKey,
             rolling: true,
-            index: frame.eventIndex,
-            count: events.length,
-            event: frame.event,
+            index,
+            count,
+            beat,
+            finished: count > 0 && index >= count,
             committed,
-            fx: frame.event
-              ? { key: runKey * 10_000 + frame.eventIndex, event: frame.event, beatMs: frame.beatMs }
+            fx: beat
+              ? {
+                  key: runKey * 10_000 + index,
+                  kind: beat.kind,
+                  events: beat.events,
+                  marches: beat.kind === "reveal" ? marches : [],
+                  beatMs: timeline.durations[index] ?? 1,
+                }
               : null,
+            focus: beat ? beatFocus(beat) : null,
             totalMs,
           });
         }

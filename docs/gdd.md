@@ -337,3 +337,23 @@ The first eight grid-built boards are retired from the picker (still loadable fo
 Landmark Dominion now needs more than half the landmarks on the map (never fewer than three), so maps with many landmarks are not won by sitting on the nearest three.
 
 Two columns that meet on a bridge no longer both take the river penalty; it cancelled out and let equal stacks "tie" with a survivor each.
+
+## AI, tutorial, replay and online revision (Dec 2026)
+
+- **AI levels.** Recruit is the original one-order-at-a-time scorer. Captain and General use
+  the strategist (`core-sim/src/ai/strategist.ts`): it improves a plan one order at a time and
+  plays each version out with the real round resolver against guesses at what rivals will do.
+  General tests against three rival behaviours and guards against the worst. Under Wilderness
+  Fog the strategist plans from what its seat can see. `scripts/ai-ladder.ts` measures the
+  levels against each other; `scripts/ai-tune.ts` compares two sets of settings.
+- **Tutorial.** A guided first battle on The Crossing against a Recruit, fog off, fixed
+  weather. The coach card (`client/src/ui/Coach.tsx`) is driven by what the player has done,
+  not by a script.
+- **Replay.** The log is cut into beats: an opening beat draws every march at once, routine
+  events of one kind share a beat, each fight has its own and the camera closes in on it, and
+  the replay ends on a tally of ground taken and troops lost.
+- **Online.** Tables and waiting rooms are saved to `DATA_DIR/tables.json` (default
+  `~/.local/share/frost`) about once a second and restored at start, so a deploy no longer
+  ends a war. Friends seats are held for 72 hours. After a minute away, anyone at the table
+  may ask the AI to cover the absent commander's round. Arriving with the room code after the
+  war has begun seats you where a commander is missing and retires the old device's key.

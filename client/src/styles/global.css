@@ -3301,3 +3301,50 @@ kbd {
     animation: none;
   }
 }
+
+/* --- Replay: the round's tally ------------------------------------------------------------ */
+
+.tally {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: caption-in 0.28s ease-out;
+}
+
+.tally li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.tally strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 600 19px/1.2 var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tally-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--ink-dim);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tally-chip.gain {
+  background: rgba(88, 192, 136, 0.18);
+  color: var(--good);
+}
+
+.tally-chip.loss {
+  background: rgba(238, 111, 102, 0.18);
+  color: var(--bad);
+}

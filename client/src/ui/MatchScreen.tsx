@@ -197,9 +197,12 @@ export function MatchScreen(props: MatchScreenProps) {
   const sealed = mode === "sealed" ? (props.sealedOrders ?? null) : null;
   const replayTargets = useMemo(() => {
     const lit = new Map<TerritoryId, TargetKind>();
-    if (playback?.event) for (const id of eventTerritories(playback.event)) lit.set(id, "replay");
+    // The opening beat lights nothing: the arrows are the story.
+    for (const event of playback?.beat?.events ?? []) {
+      for (const id of eventTerritories(event)) lit.set(id, "replay");
+    }
     return lit;
-  }, [playback?.event]);
+  }, [playback?.beat]);
 
   const sealedArrows = useMemo((): readonly DraftArrow[] => {
     if (!sealed) return NO_ARROWS;
@@ -484,6 +487,7 @@ export function MatchScreen(props: MatchScreenProps) {
           replayFx={playback?.fx ?? null}
           interactive={!replaying && mode !== "curtain"}
           homeToken={playback?.runKey ?? null}
+          focusIds={replaying ? (playback?.focus ?? null) : null}
           onTapTerritory={(id) => {
             if (!replaying) planning.tapTerritory(id);
           }}

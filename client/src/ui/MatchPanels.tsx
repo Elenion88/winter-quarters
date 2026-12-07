@@ -6,8 +6,9 @@ import {
   type MatchState,
   type PlayerId,
 } from "@winter-quarters/core-sim";
-import { useEffect, useState, type ReactNode } from "react";
-import { describeEvent, type Standing, type VictoryGoal } from "../game/describe";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { describeBeat, playerName, type Standing, type VictoryGoal } from "../game/describe";
+import { revealedMarches, roundTally } from "../game/dispatchReplay";
 import type { ReplayPlayback } from "../game/useReplay";
 import type { Selection } from "../game/usePlanning";
 import { FACTION_THEMES } from "../theme/factions";
@@ -29,21 +30,56 @@ export function ReplayPanel(props: {
   readonly onSkip: () => void;
 }) {
   const { playback } = props;
-  const line = playback?.event ? describeEvent(playback.event, props.map, props.state, props.you) : null;
+  const marches = useMemo(() => revealedMarches(props.events).length, [props.events]);
+  const tally = useMemo(() => {
+    const order = (id: PlayerId) => (id === props.you ? -1 : props.state.players.findIndex((p) => p.playerId === id));
+    return [...roundTally(props.events)].sort((a, b) => order(a.playerId) - order(b.playerId));
+  }, [props.events, props.you, props.state.players]);
+  const line = playback?.beat ? describeBeat(playback.beat, marches, props.map, props.state, props.you) : null;
   const faction = line?.playerId ? props.state.players.find((p) => p.playerId === line.playerId)?.faction : undefined;
   const quiet = props.events.length === 0;
+  const finished = playback?.finished === true;
   return (
     <section className="dock replay-dock" aria-label="Dispatch replay">
       <div className="replay-head">
-        <span className="kicker">Round {props.round} · Dispatches</span>
-        {!quiet && playback && (
+        <span className="kicker">Round {props.round} · {finished && tally.length > 0 ? "The tally" : "Dispatches"}</span>
+        {!quiet && playback && !finished && (
           <span className="replay-count">
             {Math.max(0, playback.index + 1)} / {playback.count}
           </span>
         )}
       </div>
       <div className="replay-line" aria-live="polite">
-        {line ? (
+        {finished ? (
+          tally.length > 0 ? (
+            <ul className="tally">
+              {tally.map((row) => {
+                const rowFaction = props.state.players.find((p) => p.playerId === row.playerId)?.faction;
+                return (
+                  <li key={row.playerId}>
+                    {rowFaction && <span className="swatch" style={{ background: FACTION_THEMES[rowFaction].banner }} />}
+                    <strong>{playerName(props.state, row.playerId, props.you)}</strong>
+                    {row.land !== 0 && (
+                      <span className={row.land > 0 ? "tally-chip gain" : "tally-chip loss"}>
+                        <Icon name="flag" /> {row.land > 0 ? `+${row.land}` : `−${-row.land}`}
+                      </span>
+                    )}
+                    {row.lost > 0 && (
+                      <span className="tally-chip">
+                        <Icon name="soldier" /> −{row.lost}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="replay-caption neutral">
+              <p className="replay-title">No blood spilt</p>
+              <p className="replay-detail">Nobody fought this round.</p>
+            </div>
+          )
+        ) : line ? (
           // Keyed so each beat's caption slides in fresh.
           <div key={playback?.index} className={`replay-caption ${line.tone}`}>
             <p className="replay-title">

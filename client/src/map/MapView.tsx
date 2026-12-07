@@ -60,6 +60,8 @@ interface MapViewProps {
   readonly interactive: boolean;
   /** When this changes, the camera eases back to the whole map (used before a replay). */
   readonly homeToken?: string | number | null;
+  /** During a replay: territories to close in on (a fight), or null for the whole map. */
+  readonly focusIds?: readonly TerritoryId[] | null;
   readonly onTapTerritory: (id: TerritoryId) => void;
   readonly onTapWater: () => void;
 }
@@ -200,7 +202,7 @@ export function MapView(props: MapViewProps) {
   const animation = useRef(0);
   const stopAnimation = useCallback(() => cancelAnimationFrame(animation.current), []);
   const easeTo = useCallback(
-    (target: Camera) => {
+    (target: Camera, ms = 240) => {
       stopAnimation();
       const to = clampCamera(target, viewRef.current);
       if (prefersReducedMotion()) {
@@ -210,7 +212,7 @@ export function MapView(props: MapViewProps) {
       const from = cameraRef.current;
       const started = performance.now();
       const step = (now: number) => {
-        const p = Math.min(1, (now - started) / 240);
+        const p = Math.min(1, (now - started) / ms);
         const e = 1 - (1 - p) ** 3;
         setCamera({
           k: from.k + (to.k - from.k) * e,
@@ -240,6 +242,38 @@ export function MapView(props: MapViewProps) {
     }
     easeTo(HOME);
   }, [homeToken, easeTo]);
+
+  // The replay closes in on each fight, then pulls back out.
+  const focusKey = props.focusIds ? props.focusIds.join("|") : "";
+  const hadFocus = useRef(false);
+  useEffect(() => {
+    if (focusKey === "") {
+      if (hadFocus.current) easeTo(HOME, 520);
+      hadFocus.current = false;
+      return;
+    }
+    const points = focusKey
+      .split("|")
+      .map((id) => geom.get(id as TerritoryId)?.centroid)
+      .filter((point): point is { x: number; y: number } => point !== undefined);
+    if (points.length === 0) return;
+    const v = viewRef.current;
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
+    const spanX = Math.max(...xs) - Math.min(...xs) + 2.6;
+    const spanY = Math.max(...ys) - Math.min(...ys) + 2.6;
+    // Close enough to feel the fight, never so close that an attacker's origin is cut off.
+    const k = clamp(Math.min(v.width / (spanX * v.fit), v.height / (spanY * v.fit)), 1, 1.9);
+    hadFocus.current = true;
+    easeTo(
+      {
+        k,
+        ox: (Math.max(...xs) + Math.min(...xs)) / 2 - (v.frame.minX + v.frame.maxX) / 2,
+        oy: (Math.max(...ys) + Math.min(...ys)) / 2 - (v.frame.minY + v.frame.maxY) / 2,
+      },
+      520,
+    );
+  }, [focusKey, geom, easeTo]);
 
   const zoomBy = useCallback(
     (factor: number) => {
