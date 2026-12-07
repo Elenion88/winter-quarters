@@ -227,6 +227,125 @@ describe("multiplayer server", () => {
     expect(seen.yourOrders).toBeNull();
   });
 
+  it("puts every table back after a restart, and the same seat keys still work", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "frost-tables-"));
+    try {
+      const first = await listen({ dataDir });
+      const created = await postRoom(first, { mapId: "the-crossing", playerCount: 2 });
+      const [a, b] = await Promise.all([connect(first), connect(first)]);
+      a.send({ type: "join_room", code: created.code });
+      b.send({ type: "join_room", code: created.code });
+      const viewA = await a.state();
+      const viewB = await b.state();
+      for (const [socket, view] of [[a, viewA], [b, viewB]] as const) {
+        const mine = view.territories.find((territory) => territory.ownerId === view.you);
+        socket.send({
+          type: "lock_orders",
+          orders: {
+            playerId: view.you,
+            roundNumber: view.roundNumber,
+            reinforcements: [{ territoryId: mine!.territoryId, troopCount: view.income }],
+            tacticalOrders: [],
+            mapPings: [],
+          },
+        });
+      }
+      const next = (await a.message(
+        (message) => message.type === "state" && message.phase === "planning" && message.roundNumber === viewA.roundNumber + 1,
+      )) as PlayerView;
+      // A second room that nobody has filled yet must survive too.
+      const waiting = await postRoom(first, { mapId: "iron-pass", playerCount: 2 });
+      servers.splice(servers.indexOf(first), 1);
+      await first.close();
+
+      const second = await listen({ dataDir });
+      const back = await connect(second);
+      back.send({ type: "resume", token: viewB.token });
+      const resumed = await back.state();
+      expect(resumed.you).toBe(viewB.you);
+      expect(resumed.matchId).toBe(viewA.matchId);
+      expect(resumed.roundNumber).toBe(next.roundNumber);
+      expect(resumed.territories.find((t) => t.ownerId === viewB.you)).toBeDefined();
+      // The other commander has not come back yet: their seat is held, not given to the AI.
+      const other = resumed.seats.find((seat) => seat.playerId === viewA.you);
+      expect(other?.controlledBy).toBe("human");
+      expect(other?.away).toBe(true);
+
+      const listing = await fetch(`${second.url}/rooms/${waiting.code}`);
+      expect(listing.status).toBe(200);
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("seats a commander who comes back with only the room code", async () => {
+    const server = await listen();
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    await a.state();
+    const viewB = await b.state();
+
+    // While both are present, the code lets nobody else in.
+    const stranger = await connect(server);
+    stranger.send({ type: "join_room", code: created.code });
+    const refused = await stranger.message((message) => message.type === "error");
+    expect(refused).toMatchObject({ message: "room is already full" });
+
+    b.ws.close();
+    await a.message(
+      (message) => message.type === "state" && message.seats.some((seat) => seat.playerId === viewB.you && seat.away),
+    );
+    const newPhone = await connect(server);
+    newPhone.send({ type: "join_room", code: created.code });
+    const back = await newPhone.state();
+    expect(back.you).toBe(viewB.you);
+    expect(back.token).not.toBe(viewB.token);
+
+    // The key from the lost device no longer opens the seat.
+    const oldPhone = await connect(server);
+    oldPhone.send({ type: "resume", token: viewB.token });
+    expect(await oldPhone.message((message) => message.type === "error")).toMatchObject({ message: "unknown seat" });
+  });
+
+  it("lets the table call in the AI for a commander who has been away a while", async () => {
+    const server = await listen({ coverAfterMs: 1_000 });
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    b.send({ type: "join_room", code: created.code });
+    const viewA = await a.state();
+    const viewB = await b.state();
+    b.ws.close();
+    await a.message(
+      (message) => message.type === "state" && message.seats.some((seat) => seat.playerId === viewB.you && seat.away),
+    );
+
+    a.send({ type: "cover", playerId: viewB.you });
+    expect(await a.message((message) => message.type === "error")).toMatchObject({
+      message: "give them a little longer to come back",
+    });
+
+    server.tick(1_500);
+    await a.message(
+      (message) => message.type === "state" && message.seats.some((seat) => seat.playerId === viewB.you && seat.coverable),
+    );
+    a.send({ type: "cover", playerId: viewB.you });
+    const covered = (await a.message(
+      (message) =>
+        message.type === "state" && message.seats.some((seat) => seat.playerId === viewB.you && seat.controlledBy === "bot"),
+    )) as PlayerView;
+    expect(covered.seats.find((seat) => seat.playerId === viewB.you)?.away).toBe(false);
+
+    // They get the seat back the moment they return.
+    const back = await connect(server);
+    back.send({ type: "resume", token: viewB.token });
+    const resumed = await back.state();
+    expect(resumed.seats.find((seat) => seat.playerId === viewB.you)?.controlledBy).toBe("human");
+    expect(viewA.matchId).toBe(resumed.matchId);
+  });
+
   it("hands the seat over at once when a commander leaves on purpose", async () => {
     const server = await listen();
     const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });

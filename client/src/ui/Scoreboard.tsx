@@ -9,6 +9,10 @@ export interface SeatStatus {
   readonly connected: boolean;
   /** The table is still waiting on this commander's orders this round. */
   readonly pending: boolean;
+  /** Their seat is being held while they are away (Friends tables). */
+  readonly away?: boolean;
+  /** Away long enough that the AI can be asked to play this round for them. */
+  readonly coverable?: boolean;
 }
 
 interface ScoreProps {

@@ -20,6 +20,10 @@ export interface PublicSeat {
   readonly controlledBy: "human" | "bot";
   readonly connected: boolean;
   readonly locked: boolean;
+  /** A Friends seat being held for a commander who is not connected right now. */
+  readonly away?: boolean;
+  /** Away long enough that anyone may ask the AI to play this round for them. */
+  readonly coverable?: boolean;
 }
 
 export interface PublicPing {
@@ -78,6 +82,7 @@ export type ClientMessage =
   | { readonly type: "resume"; readonly token: string }
   /** Give the seat up on purpose. A dropped socket is not a leave. */
   | { readonly type: "leave" }
+  | { readonly type: "cover"; readonly playerId: PlayerId }
   | { readonly type: "emote"; readonly emote: Emote }
   | { readonly type: "rematch" };
 

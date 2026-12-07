@@ -1,4 +1,7 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomInt } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { join as joinPath } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
   CURATED_MAP_IDS,
@@ -12,8 +15,15 @@ import {
   type PlayerId,
 } from "@winter-quarters/core-sim";
 import { randomRoomCode } from "./codes.js";
-import { GRACE_MS, QUICK_PLAY_MS } from "./constants.js";
-import { AuthoritativeMatch, sendJson } from "./match.js";
+import {
+  EMPTY_ROOM_TTL_MS,
+  FINISHED_TABLE_TTL_MS,
+  FRIENDS_TABLE_TTL_MS,
+  GRACE_MS,
+  LIVE_TABLE_TTL_MS,
+  QUICK_PLAY_MS,
+} from "./constants.js";
+import { AuthoritativeMatch, sendJson, type MatchSnapshot } from "./match.js";
 import type { ClientMessage, ServerMessage } from "./protocol.js";
 import { resolveClientDist, serveClient } from "./static.js";
 
@@ -27,6 +37,13 @@ export interface GameServerOptions {
   readonly graceMs?: number;
   /** How long an Async Friends table holds a dropped commander's seat before the AI steps in. */
   readonly reconnectMs?: number;
+  /** How long a Friends commander must be away before others may call in the AI. */
+  readonly coverAfterMs?: number;
+  /**
+   * Folder where tables are saved so a restart does not end anyone's war. Unset: nothing is
+   * saved (tests, throwaway servers).
+   */
+  readonly dataDir?: string;
   /** Humans required to start a Live Quick Play table. The public default is 4. */
   readonly quickPlayPlayers?: number;
   readonly nextCode?: () => string;
@@ -44,6 +61,8 @@ export interface RunningServer {
   readonly clientDist: string | null;
   /** Advance the authoritative clock. Live tables resolve after deadline + grace. */
   tick(now: number): void;
+  /** Write the tables to disk now (they are also saved about once a second). */
+  save(): void;
   close(): Promise<void>;
 }
 
@@ -60,7 +79,25 @@ interface WaitingRoom {
   live: boolean;
   sockets: WebSocket[];
   match: AuthoritativeMatch | null;
+  createdAt: number;
 }
+
+interface SavedTables {
+  readonly version: 1;
+  readonly matchSerial: number;
+  readonly matches: readonly MatchSnapshot[];
+  readonly rooms: readonly {
+    readonly code: string;
+    readonly mapId: CuratedMapId;
+    readonly playerCount: number;
+    readonly mutators: Mutators;
+    readonly live: boolean;
+    readonly matchId: string | null;
+    readonly createdAt: number;
+  }[];
+}
+
+const SAVE_EVERY_MS = 1_000;
 
 interface QueueEntry {
   socket: WebSocket;
@@ -77,8 +114,8 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
   const graceMs = options.graceMs ?? GRACE_MS;
   const quickPlayPlayers = options.quickPlayPlayers ?? 4;
   const nextCode = options.nextCode ?? (() => randomRoomCode());
-  let hazardSerial = 1;
-  const nextHazardSeed = options.nextHazardSeed ?? (() => (hazardSerial = (hazardSerial + 1) >>> 0));
+  // A fresh seed per table, so two wars never share their weather. Tests pass their own.
+  const nextHazardSeed = options.nextHazardSeed ?? (() => randomInt(1, 0xffffffff));
   let now = options.now ?? Date.now();
   let matchSerial = 1;
 
@@ -97,10 +134,117 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
     console.error(error);
   });
 
+  const saveFile = options.dataDir ? joinPath(options.dataDir, "tables.json") : null;
+  let lastSaved = "";
+  let lastSaveAt = Number.NEGATIVE_INFINITY;
+
+  function restoreTables(): void {
+    if (!saveFile) return;
+    let saved: SavedTables;
+    try {
+      saved = JSON.parse(readFileSync(saveFile, "utf8")) as SavedTables;
+    } catch {
+      return; // First boot, or an unreadable file: start with no tables.
+    }
+    if (saved?.version !== 1 || !Array.isArray(saved.matches) || !Array.isArray(saved.rooms)) return;
+    const byId = new Map<string, AuthoritativeMatch>();
+    for (const snapshot of saved.matches) {
+      try {
+        if (!isCuratedMapId(snapshot.mapId)) continue;
+        const match = new AuthoritativeMatch({
+          matchId: snapshot.matchId,
+          mapId: snapshot.mapId,
+          playerCount: snapshot.playerCount,
+          mutators: snapshot.mutators,
+          live: snapshot.live,
+          quickPlayMs,
+          graceMs,
+          reconnectMs: options.reconnectMs,
+          coverAfterMs: options.coverAfterMs,
+          now,
+          hazardSeed: snapshot.state.hazardSeed,
+          restore: snapshot,
+        });
+        matches.add(match);
+        byId.set(match.matchId, match);
+        options.onMatch?.(match);
+      } catch (error) {
+        console.error("could not restore table", snapshot?.matchId, error);
+      }
+    }
+    for (const room of saved.rooms) {
+      if (!isCuratedMapId(room.mapId) || typeof room.code !== "string") continue;
+      const match = room.matchId ? (byId.get(room.matchId) ?? null) : null;
+      if (room.matchId && !match) continue;
+      rooms.set(room.code, {
+        code: room.code,
+        mapId: room.mapId,
+        playerCount: room.playerCount,
+        mutators: room.mutators,
+        live: room.live,
+        sockets: [],
+        match,
+        createdAt: room.createdAt,
+      });
+    }
+    if (Number.isInteger(saved.matchSerial)) matchSerial = Math.max(matchSerial, saved.matchSerial);
+  }
+
+  function saveTables(force = false): void {
+    if (!saveFile) return;
+    if (!force && now - lastSaveAt < SAVE_EVERY_MS) return;
+    lastSaveAt = now;
+    const payload: SavedTables = {
+      version: 1,
+      matchSerial,
+      matches: [...matches].map((match) => match.snapshot()),
+      rooms: [...rooms.values()].map((room) => ({
+        code: room.code,
+        mapId: room.mapId,
+        playerCount: room.playerCount,
+        mutators: room.mutators,
+        live: room.live,
+        matchId: room.match?.matchId ?? null,
+        createdAt: room.createdAt,
+      })),
+    };
+    const text = JSON.stringify(payload);
+    if (text === lastSaved) return;
+    try {
+      mkdirSync(options.dataDir!, { recursive: true });
+      // Seat tokens live in this file, so only the server's own user may read it.
+      writeFileSync(`${saveFile}.tmp`, text, { mode: 0o600 });
+      renameSync(`${saveFile}.tmp`, saveFile);
+      lastSaved = text;
+    } catch (error) {
+      console.error("could not save tables", error);
+    }
+  }
+
+  /** Forget tables nobody is coming back to. */
+  function prune(): void {
+    for (const match of matches) {
+      if (match.occupied()) continue;
+      const idle = now - match.lastActiveAt;
+      const limit = match.over() ? FINISHED_TABLE_TTL_MS : match.live ? LIVE_TABLE_TTL_MS : FRIENDS_TABLE_TTL_MS;
+      if (idle <= limit) continue;
+      matches.delete(match);
+      for (const [code, room] of rooms) if (room.match === match) rooms.delete(code);
+    }
+    for (const [code, room] of rooms) {
+      if (room.match || room.sockets.length > 0) continue;
+      if (now - room.createdAt > EMPTY_ROOM_TTL_MS) rooms.delete(code);
+    }
+  }
+
   function handleTick(next: number): void {
     now = next;
     for (const match of matches) match.tick(now);
+    prune();
+    saveTables();
   }
+
+  restoreTables();
 
   const timer =
     options.autoTick === false
@@ -171,6 +315,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       live: mode === "live",
       sockets: [],
       match: null,
+      createdAt: now,
     };
     rooms.set(code, room);
     return room;
@@ -223,7 +368,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
         if (!seat) continue;
         const previous = seat.socket;
         binding.set(socket, { match, playerId: seat.playerId });
-        match.resume(seat.playerId, socket);
+        match.resume(seat.playerId, socket, now);
         if (previous && previous !== socket) {
           binding.delete(previous);
           previous.close();
@@ -243,9 +388,18 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       }
       return;
     }
-    if (binding.get(socket) && (type === "emote" || type === "rematch")) {
+    if (binding.get(socket) && (type === "emote" || type === "rematch" || type === "cover")) {
       const seat = binding.get(socket)!;
       if (seat.match.seatBySocket(socket)?.playerId !== seat.playerId) return;
+      if (type === "cover") {
+        const target = message["playerId"];
+        const error =
+          typeof target === "string"
+            ? seat.match.cover(seat.playerId, target as PlayerId, now)
+            : "playerId is required";
+        if (error) sendJson(socket, { type: "error", message: error });
+        return;
+      }
       if (type === "emote") {
         const emote = message["emote"];
         if (!isEmote(emote)) {
@@ -326,7 +480,19 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
 
   function joinRoom(socket: WebSocket, room: WaitingRoom): void {
     if (room.match) {
-      sendJson(socket, { type: "error", message: "room is already full" });
+      // The war has begun. Someone arriving with the code now is a commander coming back
+      // on a device that has no seat key (a new phone, cleared storage): seat them where
+      // one is missing.
+      const seat = binding.get(socket) ? null : room.match.claimVacantSeat();
+      if (!seat) {
+        sendJson(socket, {
+          type: "error",
+          message: room.match.over() ? "that war is already over" : "room is already full",
+        });
+        return;
+      }
+      binding.set(socket, { match: room.match, playerId: seat.playerId });
+      room.match.resume(seat.playerId, socket, now);
       return;
     }
     if (room.sockets.includes(socket)) return;
@@ -389,6 +555,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       quickPlayMs,
       graceMs,
       reconnectMs: options.reconnectMs,
+      coverAfterMs: options.coverAfterMs,
       now,
       hazardSeed: nextHazardSeed(),
     });
@@ -411,8 +578,10 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
     url: `http://${advertise}:${port}`,
     clientDist,
     tick: handleTick,
+    save: () => saveTables(true),
     async close() {
       if (timer) clearInterval(timer);
+      saveTables(true);
       for (const client of wss.clients) client.close();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));

@@ -110,6 +110,10 @@ export interface MatchScreenProps {
   readonly emotes?: { readonly flashes: readonly EmoteFlashView[]; readonly send: (emote: Emote) => void };
   /** Open the rules the first time someone plays. */
   readonly teach?: boolean;
+  /** Friends tables: ask the AI to play this round for a commander who is away. */
+  readonly onCover?: (playerId: PlayerId) => void;
+  /** Friends tables: the room code and link that bring a commander back to this table. */
+  readonly invite?: { readonly code: string; readonly url: string } | null;
 }
 
 const NO_PINGS: readonly MapPing[] = [];
@@ -319,10 +323,13 @@ export function MatchScreen(props: MatchScreenProps) {
   } else if (mode === "sealed") {
     const owed = standings.filter((row) => props.seatStatus?.get(row.playerId)?.pending);
     const away = owed.filter((row) => props.seatStatus?.get(row.playerId)?.connected === false);
+    const coverable = away.filter((row) => props.seatStatus?.get(row.playerId)?.coverable);
+    const held = away.some((row) => props.seatStatus?.get(row.playerId)?.away);
     const names = (rows: typeof standings) => {
       const list = rows.map((row) => FACTION_THEMES[row.faction].short);
       return list.length <= 2 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
     };
+    const onCover = props.onCover;
     dock = (
       <StatusPanel
         icon="check"
@@ -331,11 +338,23 @@ export function MatchScreen(props: MatchScreenProps) {
           owed.length === 0
             ? "The round is about to resolve."
             : away.length === owed.length
-              ? `Waiting on ${names(away)}, whose connection dropped. Their seat is held for a couple of minutes; after that the defensive AI plays their turn.`
+              ? held
+                ? `Waiting on ${names(away)}, who ${away.length === 1 ? "is" : "are"} away. This table has no clock and every seat is held, so you can close Frost too and come back when they have moved.`
+                : `Waiting on ${names(away)}, whose connection dropped.`
               : `Waiting on ${names(owed)}. Your orders are drawn on the map.`
         }
         selection={planning.selection}
-      />
+      >
+        {onCover && coverable.length > 0 && (
+          <div className="dock-actions">
+            {coverable.map((row) => (
+              <button key={row.playerId} type="button" className="btn grow" onClick={() => onCover(row.playerId)}>
+                <Icon name="soldier" /> Let the AI play this round for {FACTION_THEMES[row.faction].short}
+              </button>
+            ))}
+          </div>
+        )}
+      </StatusPanel>
     );
   } else if (mode === "holding") {
     dock = (
@@ -586,6 +605,22 @@ export function MatchScreen(props: MatchScreenProps) {
           >
             <Icon name="list" /> Last round's dispatches
           </button>
+          {props.invite && (
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                const invite = props.invite!;
+                setMenuOpen(false);
+                navigator.clipboard
+                  .writeText(invite.url)
+                  .then(() => toaster.notify(`Link copied. It brings any commander of room ${invite.code} back to this table.`, "info"))
+                  .catch(() => toaster.notify(`Share this link: ${invite.url}`, "info"));
+              }}
+            >
+              <Icon name="share" /> Copy the link to this table
+            </button>
+          )}
           <button
             type="button"
             className="menu-item"

@@ -116,6 +116,11 @@ class GameConnection {
     this.transmit(message);
   }
 
+  /** Once seated in a room, a dropped connection should rejoin that room, not open another. */
+  rejoinWith(code: string): void {
+    if (this.lastHello) this.lastHello = { type: "join_room", code };
+  }
+
   settleLock(): void {
     this.pendingLock = null;
   }
@@ -287,6 +292,11 @@ export function sendEmote(emote: Emote): void {
   connection.say({ type: "emote", emote });
 }
 
+/** Ask the AI to play this round for a commander who has been away a while. */
+export function coverSeat(playerId: PlayerId): void {
+  connection.say({ type: "cover", playerId });
+}
+
 /** After the war: ask to play again with the same table. */
 export function requestRematch(): void {
   connection.say({ type: "rematch" });
@@ -368,6 +378,7 @@ function accept(message: ServerMessage, remember: (token: string) => void): void
     return;
   }
   if (message.type === "room") {
+    connection.rejoinWith(message.code);
     emit({
       ...snapshot,
       phase: "room",

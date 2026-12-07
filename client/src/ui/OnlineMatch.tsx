@@ -1,7 +1,8 @@
 import { playerHoldsCommandArsenal, tacticalOrderCap, type MapPing, type PlayerId } from "@winter-quarters/core-sim";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { draftBlocker, emptyDraft, toPayload, type OrderDraft } from "../game/orderDraft";
 import {
+  coverSeat,
   finishOnlineReplay,
   leaveOnline,
   lockOnlineOrders,
@@ -67,6 +68,8 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly table: Table
         connected: seat.connected || seat.controlledBy === "bot",
         // The AI gives its orders at resolution and the fallen give none: only people are waited on.
         pending: seat.controlledBy === "human" && !seat.locked && fielded,
+        away: seat.away === true,
+        coverable: seat.coverable === true,
       });
     }
     return status;
@@ -85,6 +88,17 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly table: Table
     };
   }, [view.winnerId, view.rematchVotes, view.seats, you]);
 
+  // A Friends war can run for days in a background tab: say so in the tab when it is your move.
+  const yourMove = mode === "planning";
+  useEffect(() => {
+    const base = "Frost";
+    document.title = yourMove ? `● Your orders · ${base}` : base;
+    return () => {
+      document.title = base;
+    };
+  }, [yourMove]);
+
+  const friends = view.deadline === null;
   const emotes = useMemo(() => ({ flashes: snap.emotes, send: sendEmote }), [snap.emotes]);
 
   const last = table.lastRound;
@@ -118,9 +132,13 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly table: Table
       offline={snap.link === "closed"}
       notice={snap.error}
       shared={false}
+      onCover={friends ? coverSeat : undefined}
+      invite={snap.code ? { code: snap.code, url: `${window.location.origin}/?join=${snap.code}` } : null}
       leave={{
         title: "Leave the table?",
-        body: "Your commander passes to the defensive AI, and this device won't be able to rejoin.",
+        body: friends
+          ? "Leaving gives your commander to the AI for good. To take a break, just close the tab instead: this table has no clock, your seat is held, and opening Frost again puts you straight back."
+          : "Your commander passes to the defensive AI, and this device won't be able to rejoin.",
         confirmLabel: "Leave",
         exitLabel: table.screen === "victory" ? "Back to menu" : "Leave table",
         onLeave: leaveOnline,

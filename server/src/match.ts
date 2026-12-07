@@ -23,7 +23,7 @@ import {
   type TurnOrderPayload,
   type VictoryMode,
 } from "@winter-quarters/core-sim";
-import { EMOTE_COOLDOWN_MS, FRIENDS_RECONNECT_MS } from "./constants.js";
+import { EMOTE_COOLDOWN_MS, FRIENDS_COVER_AFTER_MS, FRIENDS_RECONNECT_MS } from "./constants.js";
 import { visibleTerritories } from "./fog.js";
 import type { PlayerView, PublicPing, PublicSeat } from "./protocol.js";
 
@@ -34,6 +34,10 @@ export interface MatchSeat {
   connected: boolean;
   /** Friends tables: the seat is held for a dropped commander until this time. */
   awayUntil: number | null;
+  /** When the held seat's commander dropped off. */
+  awaySince: number | null;
+  /** The table has been told this seat may now be covered by the AI. */
+  coverAnnounced: boolean;
   orders: TurnOrderPayload | null;
   /** Last emote time, for the per-seat cooldown. */
   lastEmoteAt: number;
@@ -49,8 +53,33 @@ export interface MatchOptions {
   readonly graceMs: number;
   /** How long a Friends table waits for a dropped commander. Defaults to two minutes. */
   readonly reconnectMs?: number;
+  /** How long a Friends commander must be away before others may call in the AI. */
+  readonly coverAfterMs?: number;
   readonly now: number;
   readonly hazardSeed: number;
+  /** A table saved before a restart. When given, nothing is dealt afresh. */
+  readonly restore?: MatchSnapshot;
+}
+
+/** Everything needed to put a table back exactly as it was. Holds seat tokens: keep it private. */
+export interface MatchSnapshot {
+  readonly matchId: string;
+  readonly mapId: CuratedMapId;
+  readonly playerCount: number;
+  readonly mutators: Mutators;
+  readonly live: boolean;
+  readonly state: MatchState;
+  readonly seats: readonly {
+    readonly playerId: PlayerId;
+    readonly token: string;
+    readonly orders: TurnOrderPayload | null;
+  }[];
+  readonly phase: "planning" | "dispatch";
+  readonly pings: readonly PublicPing[];
+  readonly events: readonly DispatchEvent[];
+  readonly recap: MatchRecap;
+  readonly rematchVotes: readonly PlayerId[];
+  readonly lastActiveAt: number;
 }
 
 /**
@@ -66,6 +95,10 @@ export class AuthoritativeMatch {
   readonly quickPlayMs: number;
   readonly graceMs: number;
   readonly reconnectMs: number;
+  readonly coverAfterMs: number;
+  /** The last time anyone at the table did anything. Idle tables are eventually forgotten. */
+  lastActiveAt: number;
+  private clock: number;
   state: MatchState;
   readonly seats: MatchSeat[];
   phase: "planning" | "dispatch" = "planning";
@@ -89,8 +122,42 @@ export class AuthoritativeMatch {
     this.quickPlayMs = options.quickPlayMs;
     this.graceMs = options.graceMs;
     this.reconnectMs = options.reconnectMs ?? FRIENDS_RECONNECT_MS;
+    this.coverAfterMs = options.coverAfterMs ?? FRIENDS_COVER_AFTER_MS;
+    this.lastActiveAt = options.restore?.lastActiveAt ?? options.now;
+    this.clock = options.now;
     this.playerCount = options.playerCount;
     this.mutators = options.mutators;
+    const saved = options.restore;
+    if (saved) {
+      this.state = saved.state;
+      this.seats = saved.seats.map((seat) => ({
+        playerId: seat.playerId,
+        token: seat.token,
+        socket: null,
+        connected: false,
+        // Nobody is connected right after a restart. Friends seats are held for their
+        // commanders; a live table's clock simply starts the round again.
+        awayUntil: null,
+        awaySince: null,
+        coverAnnounced: false,
+        orders: seat.orders,
+        lastEmoteAt: Number.NEGATIVE_INFINITY,
+      }));
+      this.phase = "planning";
+      this.pings = saved.pings.map((ping) => ({ ...ping }));
+      this.events = [];
+      this.recap = saved.recap;
+      for (const playerId of saved.rematchVotes) this.rematchVotes.add(playerId);
+      if (!this.live && this.state.winnerId === null) {
+        for (const seat of this.seats) {
+          if (this.controller(seat.playerId) !== "human") continue;
+          seat.awayUntil = options.now + this.reconnectMs;
+          seat.awaySince = options.now;
+        }
+      }
+      this.openClock(options.now);
+      return;
+    }
     const layout = this.map.spawnLayouts.find((entry) => entry.playerCount === options.playerCount);
     if (!layout) {
       throw new Error(`No ${options.playerCount}-player layout on ${options.mapId}`);
@@ -115,6 +182,8 @@ export class AuthoritativeMatch {
       socket: null,
       connected: false,
       awayUntil: null,
+      awaySince: null,
+      coverAnnounced: false,
       orders: null,
       lastEmoteAt: Number.NEGATIVE_INFINITY,
     }));
@@ -122,11 +191,74 @@ export class AuthoritativeMatch {
     this.openClock(options.now);
   }
 
+  snapshot(): MatchSnapshot {
+    return {
+      matchId: this.matchId,
+      mapId: this.mapId,
+      playerCount: this.playerCount,
+      mutators: this.mutators,
+      live: this.live,
+      state: this.state,
+      seats: this.seats.map((seat) => ({ playerId: seat.playerId, token: seat.token, orders: seat.orders })),
+      phase: this.phase,
+      pings: this.pings,
+      events: this.events,
+      recap: this.recap,
+      rematchVotes: [...this.rematchVotes],
+      lastActiveAt: this.lastActiveAt,
+    };
+  }
+
+  /** True while at least one person is connected to the table. */
+  occupied(): boolean {
+    return this.seats.some((seat) => seat.connected);
+  }
+
+  over(): boolean {
+    return this.winner() !== null;
+  }
+
+  /**
+   * Someone arrived with the room code after the war began: seat them where a commander is
+   * missing, so a player whose device lost its seat (or who switched device) can come back.
+   * Returns null when every seat has somebody in it.
+   */
+  claimVacantSeat(): MatchSeat | null {
+    if (this.winner() !== null) return null;
+    const vacant = this.seats
+      .filter((seat) => !seat.connected && !this.eliminated(seat.playerId))
+      .sort((a, b) => Number(b.awayUntil !== null) - Number(a.awayUntil !== null));
+    const seat = vacant[0];
+    if (!seat) return null;
+    // The old device's key stops working: one commander, one seat.
+    seat.token = randomBytes(16).toString("hex");
+    return seat;
+  }
+
+  /**
+   * Another commander asks the AI to play for one who has been away a while, so the round
+   * is not held up. The absent commander takes the seat back whenever they return.
+   */
+  cover(byPlayerId: PlayerId, targetId: PlayerId, now: number): string | null {
+    this.clock = now;
+    if (!this.seat(byPlayerId)) return "unknown player";
+    const seat = this.seat(targetId);
+    if (!seat) return "unknown player";
+    if (seat.awayUntil === null || seat.awaySince === null) return "that commander is not away";
+    if (now - seat.awaySince < this.coverAfterMs) return "give them a little longer to come back";
+    this.lastActiveAt = now;
+    this.handOver(seat, now);
+    return null;
+  }
+
   bind(index: number, socket: WebSocket): MatchSeat {
     const seat = this.seats[index];
     if (!seat) throw new Error("seat index out of range");
     seat.socket = socket;
     seat.connected = true;
+    seat.awayUntil = null;
+    seat.awaySince = null;
+    seat.coverAnnounced = false;
     return seat;
   }
 
@@ -153,10 +285,14 @@ export class AuthoritativeMatch {
   disconnect(playerId: PlayerId, now: number): void {
     const seat = this.seat(playerId);
     if (!seat) return;
+    this.clock = now;
+    this.lastActiveAt = now;
     seat.connected = false;
     seat.socket = null;
     if (!this.live && this.winner() === null && this.controller(playerId) === "human") {
       seat.awayUntil = now + this.reconnectMs;
+      seat.awaySince = now;
+      seat.coverAnnounced = false;
       this.publish("planning");
       return;
     }
@@ -174,6 +310,8 @@ export class AuthoritativeMatch {
 
   private handOver(seat: MatchSeat, now: number): void {
     seat.awayUntil = null;
+    seat.awaySince = null;
+    seat.coverAnnounced = false;
     this.state = withController(this.state, seat.playerId, "bot");
     if (this.phase === "planning" && this.winner() === null && this.everyHumanLocked()) {
       this.resolve(now);
@@ -182,12 +320,16 @@ export class AuthoritativeMatch {
     this.publish("planning");
   }
 
-  resume(playerId: PlayerId, socket: WebSocket): void {
+  resume(playerId: PlayerId, socket: WebSocket, now: number = this.clock): void {
     const seat = this.seat(playerId);
     if (!seat) return;
+    this.clock = now;
+    this.lastActiveAt = now;
     seat.socket = socket;
     seat.connected = true;
     seat.awayUntil = null;
+    seat.awaySince = null;
+    seat.coverAnnounced = false;
     if (this.phase === "planning" && seat.orders === null && this.winner() === null) {
       this.state = withController(this.state, playerId, "human");
     }
@@ -195,6 +337,8 @@ export class AuthoritativeMatch {
   }
 
   lock(playerId: PlayerId, orders: unknown, now: number): string | null {
+    this.clock = now;
+    this.lastActiveAt = now;
     if (this.winner() !== null) return "match is already over";
     if (this.phase !== "planning") return "orders are closed until the next planning phase";
     if (this.graceUntil !== null && now > this.graceUntil) return "planning is closed";
@@ -256,11 +400,19 @@ export class AuthoritativeMatch {
   }
 
   tick(now: number): void {
+    this.clock = now;
     if (this.winner() !== null) return;
     // Friends tables: a commander still away after the reconnect window loses the seat.
+    let news = false;
     for (const seat of this.seats) {
       if (seat.awayUntil !== null && now > seat.awayUntil) this.handOver(seat, now);
+      else if (seat.awaySince !== null && !seat.coverAnnounced && now - seat.awaySince >= this.coverAfterMs) {
+        seat.coverAnnounced = true;
+        news = true;
+      }
     }
+    // Tell the table the moment an absent commander can be covered.
+    if (news) this.publish(this.phase);
     if (this.phase !== "planning" || this.graceUntil === null) return;
     if (now > this.graceUntil) this.resolve(now);
   }
@@ -359,6 +511,11 @@ export class AuthoritativeMatch {
         controlledBy: player?.controlledBy ?? "bot",
         connected: entry.connected,
         locked: entry.orders !== null,
+        away: entry.awayUntil !== null,
+        coverable:
+          entry.awaySince !== null &&
+          entry.orders === null &&
+          this.clock - entry.awaySince >= this.coverAfterMs,
       };
     });
     return {

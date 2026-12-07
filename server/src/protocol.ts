@@ -20,6 +20,10 @@ export interface PublicSeat {
   readonly connected: boolean;
   /** Whether this seat has locked orders this round. The orders themselves stay hidden. */
   readonly locked: boolean;
+  /** A Friends seat being held for a commander who is not connected right now. */
+  readonly away: boolean;
+  /** They have been away long enough that anyone may ask the AI to play this round for them. */
+  readonly coverable: boolean;
 }
 
 export interface PublicPing {
@@ -82,6 +86,8 @@ export type ClientMessage =
   | { readonly type: "resume"; readonly token: string }
   /** Give the seat up on purpose. A dropped socket is not a leave. */
   | { readonly type: "leave" }
+  /** Ask the AI to play for a commander who has been away a while. */
+  | { readonly type: "cover"; readonly playerId: string }
   | { readonly type: "emote"; readonly emote: Emote }
   /** After the war: play again with the same table. Starts once everyone still here asks. */
   | { readonly type: "rematch" };
