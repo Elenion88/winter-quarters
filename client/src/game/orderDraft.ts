@@ -39,7 +39,7 @@ export function emptyDraft(reinforceBudget: number): OrderDraft {
   };
 }
 
-/** Territories that already spent their one action this round (order or militia). */
+/** Territories that already spent their one tactical order this round. Taking militia does not count. */
 export function occupiedTerritories(draft: OrderDraft): Set<TerritoryId> {
   const used = new Set<TerritoryId>();
   for (const order of draft.tacticalOrders) {
@@ -48,7 +48,6 @@ export function occupiedTerritories(draft: OrderDraft): Set<TerritoryId> {
       used.add(order.fromId);
     }
   }
-  for (const r of draft.reinforcements) used.add(r.territoryId);
   return used;
 }
 
