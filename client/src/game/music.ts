@@ -25,23 +25,22 @@ const MUSIC_LEVEL = 0.42;
 /** Seconds of wind alone between two songs. */
 const SONG_GAP = 8;
 
-type Layer = "pad" | "bass" | "lead" | "arp" | "fife" | "drum" | "low";
-const LAYERS: readonly Layer[] = ["pad", "bass", "lead", "arp", "fife", "drum", "low"];
+type Layer = "pad" | "bass" | "lead" | "arp" | "perc" | "fife" | "drum" | "low";
+const LAYERS: readonly Layer[] = ["pad", "bass", "lead", "arp", "perc", "fife", "drum", "low"];
 
 const MIX: Record<Mood, Record<Layer, number>> = {
-  menu: { pad: 0.9, bass: 0.6, lead: 0.8, arp: 0.6, fife: 0, drum: 0, low: 0 },
-  planning: { pad: 0.75, bass: 0.7, lead: 1, arp: 0.8, fife: 0, drum: 0, low: 0 },
-  replay: { pad: 1, bass: 1, lead: 0.2, arp: 0.3, fife: 0.9, drum: 1, low: 1 },
-  victory: { pad: 1, bass: 0.8, lead: 0.9, arp: 0.8, fife: 0.5, drum: 0, low: 0 },
-  defeat: { pad: 0.7, bass: 0.5, lead: 0.25, arp: 0.2, fife: 0, drum: 0, low: 0 },
+  menu: { pad: 0.9, bass: 0.6, lead: 0.8, arp: 0.6, perc: 0.5, fife: 0, drum: 0, low: 0 },
+  planning: { pad: 0.75, bass: 0.7, lead: 1, arp: 0.8, perc: 0.7, fife: 0, drum: 0, low: 0 },
+  replay: { pad: 1, bass: 1, lead: 0.2, arp: 0.3, perc: 0, fife: 0.9, drum: 1, low: 1 },
+  victory: { pad: 1, bass: 0.8, lead: 0.9, arp: 0.8, perc: 0.6, fife: 0.5, drum: 0, low: 0 },
+  defeat: { pad: 0.7, bass: 0.5, lead: 0.25, arp: 0.2, perc: 0, fife: 0, drum: 0, low: 0 },
 };
 
 const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
 
 // --- Composition -----------------------------------------------------------------
 
-type Voice = "pluck" | "bells" | "flute" | "cello";
-const VOICES: readonly Voice[] = ["pluck", "flute", "bells", "cello"];
+type Voice = "pluck" | "bells" | "flute" | "cello" | "fiddle" | "fife";
 
 interface Chord {
   /** MIDI note of the root, G2 to F sharp 3. */
@@ -78,7 +77,13 @@ export interface Song {
   /** Pitch class of the home note. */
   readonly tonic: number;
   readonly bars: readonly Bar[];
-  readonly bassPulse: boolean;
+  /** The bed under the tune: held strings, short bowed chords, a bare drone, or nothing. */
+  readonly pad: "sustain" | "pulse" | "drone" | "none";
+  readonly bass: "sustain" | "pulse" | "none";
+  /** Percussion heard while planning: a soft field drum, a hand drum, or none. */
+  readonly perc: "march" | "frame" | "none";
+  /** Evens out the loudness of full and bare styles. */
+  readonly gain: number;
   readonly arpPattern: readonly number[];
   /** Field-drum levels, one per sixteenth of a bar. */
   readonly cadence: readonly number[];
@@ -136,8 +141,35 @@ const MIXOLYDIAN: Mode = {
   ending: [3, 6],
 };
 
-/** Winter leans minor, so the lighter modes come round less often. */
-const MODES: readonly Mode[] = [AEOLIAN, DORIAN, AEOLIAN, MAJOR, DORIAN, MIXOLYDIAN];
+/**
+ * A style is a kind of piece: who plays, how fast, and what sits under the tune. Songs take
+ * the styles in turn, so two in a row are never the same kind.
+ */
+interface Style {
+  readonly name: string;
+  readonly beats: readonly (3 | 4)[];
+  readonly bpm: readonly [number, number];
+  readonly modes: readonly Mode[];
+  readonly leads: readonly Voice[];
+  readonly seconds: readonly Voice[];
+  readonly pad: Song["pad"];
+  readonly bass: Song["bass"];
+  readonly perc: Song["perc"];
+  readonly rhythm: "calm" | "run" | "march" | "sparse";
+  /** Harp figure: changing by section, always running, light, or absent. */
+  readonly arp: "varied" | "full" | "light" | "none";
+  readonly gain: number;
+}
+
+const STYLES: readonly Style[] = [
+  { name: "hymn", beats: [4, 4, 3], bpm: [58, 76], modes: [AEOLIAN, DORIAN, MAJOR], leads: ["pluck", "flute", "cello", "bells"], seconds: ["pluck", "flute", "cello", "bells"], pad: "sustain", bass: "sustain", perc: "none", rhythm: "calm", arp: "varied", gain: 1 },
+  { name: "march", beats: [4], bpm: [100, 114], modes: [MAJOR, MIXOLYDIAN, DORIAN], leads: ["fife", "fiddle"], seconds: ["fiddle", "flute", "fife"], pad: "none", bass: "pulse", perc: "march", rhythm: "march", arp: "none", gain: 1.35 },
+  { name: "ballad", beats: [4], bpm: [76, 92], modes: [AEOLIAN, DORIAN, MIXOLYDIAN], leads: ["pluck", "cello"], seconds: ["flute", "cello", "pluck"], pad: "none", bass: "pulse", perc: "none", rhythm: "calm", arp: "full", gain: 1.3 },
+  { name: "reel", beats: [4], bpm: [104, 120], modes: [DORIAN, MIXOLYDIAN, MAJOR, AEOLIAN], leads: ["fiddle", "fife"], seconds: ["fife", "fiddle", "pluck"], pad: "drone", bass: "pulse", perc: "frame", rhythm: "run", arp: "light", gain: 1.25 },
+  { name: "music box", beats: [3, 4], bpm: [72, 90], modes: [MAJOR, AEOLIAN], leads: ["bells"], seconds: ["bells", "pluck"], pad: "none", bass: "none", perc: "none", rhythm: "calm", arp: "full", gain: 2.6 },
+  { name: "waltz", beats: [3], bpm: [100, 122], modes: [MAJOR, AEOLIAN, DORIAN], leads: ["fiddle", "flute", "bells"], seconds: ["cello", "flute", "pluck"], pad: "pulse", bass: "pulse", perc: "none", rhythm: "calm", arp: "none", gain: 1.7 },
+  { name: "lament", beats: [4, 3], bpm: [52, 64], modes: [AEOLIAN, DORIAN], leads: ["cello", "flute"], seconds: ["flute", "cello", "pluck"], pad: "drone", bass: "none", perc: "none", rhythm: "sparse", arp: "light", gain: 1.4 },
+];
 const TONICS: readonly number[] = [2, 4, 7, 9, 0, 5, 11];
 
 const RHYTHMS_4: readonly (readonly number[])[] = [
@@ -146,6 +178,21 @@ const RHYTHMS_4: readonly (readonly number[])[] = [
 const RHYTHMS_3: readonly (readonly number[])[] = [
   [0, 2, 4], [0, 3], [0, 4, 5], [0], [2, 4], [0, 2, 3, 4], [0, 1, 2, 4], [0, 4],
 ];
+const RHYTHMS: Record<Style["rhythm"], Record<3 | 4, readonly (readonly number[])[]>> = {
+  calm: { 3: RHYTHMS_3, 4: RHYTHMS_4 },
+  run: {
+    3: [[0, 1, 2, 3, 4, 5], [0, 2, 3, 4, 5], [0, 1, 2, 4], [0, 2, 4, 5]],
+    4: [[0, 1, 2, 3, 4, 5, 6, 7], [0, 2, 3, 4, 6, 7], [0, 1, 2, 4, 5, 6], [0, 2, 4, 5, 6, 7], [0, 3, 4, 6, 7], [0, 1, 2, 3, 4, 6]],
+  },
+  march: {
+    3: RHYTHMS_3,
+    4: [[0, 3, 4, 6], [0, 2, 4, 6], [0, 4, 6, 7], [0, 2, 3, 4, 6], [0, 3, 4, 7], [0, 4]],
+  },
+  sparse: {
+    3: [[0], [0, 4], [0, 2], [0, 3]],
+    4: [[0], [0, 4], [0, 6], [2, 6], [0, 3, 6]],
+  },
+};
 const CHORD_STEPS = [0, 2, 4, 7, 9];
 const ARP_PATTERNS: readonly (readonly number[])[] = [
   [0, 1, 2, 1], [0, 2, 1, 2], [0, 1, 2, 3], [2, 1, 0, 1], [0, 2, 3, 2],
@@ -197,14 +244,18 @@ export function composeSong(day: string, n: number): Song {
   const pick = <T>(items: readonly T[]): T => items[Math.floor(rng() * items.length)]!;
   const k = Math.floor(seeded(day)() * 420) + n;
 
-  const tonic = TONICS[(k * 3) % TONICS.length]!;
-  const mode = MODES[k % MODES.length]!;
-  const lead = VOICES[k % VOICES.length]!;
-  const second = pick(VOICES.filter((voice) => voice !== lead));
-  const beats: 3 | 4 = rng() < 0.3 ? 3 : 4;
-  const bpm = beats === 3 ? 84 + rng() * 26 : 58 + rng() * 26;
+  const style = STYLES[(k * 3) % STYLES.length]!;
+  const tonic = TONICS[(k * 3 + Math.floor(k / TONICS.length)) % TONICS.length]!;
+  const mode = pick(style.modes);
+  const lead = pick(style.leads);
+  const others = style.seconds.filter((voice) => voice !== lead);
+  const second = others.length > 0 ? pick(others) : lead;
+  const beats = pick(style.beats);
+  // A waltz counts its beats faster than a piece in four at the same pace.
+  const bpm = (style.bpm[0] + rng() * (style.bpm[1] - style.bpm[0])) * (beats === 3 && style.beats.includes(4) ? 1.3 : 1);
+  const beat = 60 / bpm;
   const slots = beats * 2;
-  const rhythms = beats === 3 ? RHYTHMS_3 : RHYTHMS_4;
+  const rhythms = RHYTHMS[style.rhythm][beats];
 
   /** A two-bar idea: a rhythm for each bar and a line that walks by step between chord tones. */
   const motif = (): MotifNote[][] => {
@@ -225,8 +276,8 @@ export function composeSong(day: string, n: number): Song {
     return bars;
   };
 
-  // A waltz bar is short, so its sections run twice as many sentences.
-  const sentences = beats === 3 ? 4 : 2;
+  // A section lasts most of a minute however short the bars are.
+  const sentences = Math.max(2, Math.min(6, Math.round(50 / (8 * beat * beats))));
   const progression = (kind: "A" | "B" | "C", count: number): number[] => {
     const degrees: number[] = [];
     for (let s = 0; s < count; s += 1) {
@@ -239,9 +290,11 @@ export function composeSong(day: string, n: number): Song {
   };
   const progA = progression("A", sentences);
   const progB = progression("B", sentences);
-  const progC = progression("C", sentences / 2);
+  const progC = progression("C", Math.max(1, Math.floor(sentences / 2)));
   const themeA = [motif(), motif(), motif()] as const;
   const themeB = [motif(), motif(), motif()] as const;
+  // With no strings underneath, the middle keeps a tune going rather than falling silent.
+  const themeC = style.pad === "sustain" || style.pad === "drone" ? null : ([motif(), motif(), motif()] as const);
 
   const bars: Bar[] = [];
   const section = (
@@ -263,30 +316,41 @@ export function composeSong(day: string, n: number): Song {
   };
 
   const busy = rng() < 0.5;
-  section(progA.slice(0, 4), null, null, 1);
-  section(progA, themeA, lead, busy ? 1 : 0);
-  section(progB, themeB, second, 2);
-  section(progA, themeA, lead, busy ? 2 : 1);
-  section(progC, null, null, busy ? 1 : 2);
-  section(progB, themeB, second, 1, true);
-  section(progA, themeA, lead, 2, true);
+  // Harp figure for each of the seven sections, from the introduction to the last return.
+  const arps: readonly (0 | 1 | 2)[] =
+    style.arp === "none"
+      ? [0, 0, 0, 0, 0, 0, 0]
+      : style.arp === "full"
+        ? [2, 2, 2, 2, 1, 2, 2]
+        : style.arp === "light"
+          ? [1, 0, 1, 1, 1, 0, 1]
+          : [1, busy ? 1 : 0, 2, busy ? 2 : 1, busy ? 1 : 2, 1, 2];
+  section(progA.slice(0, 4), null, null, arps[0]!);
+  section(progA, themeA, lead, arps[1]!);
+  section(progB, themeB, second, arps[2]!);
+  section(progA, themeA, lead, arps[3]!);
+  section(progC, themeC, second, arps[4]!);
+  section(progB, themeB, second, arps[5]!, true);
+  section(progA, themeA, lead, arps[6]!, true);
   // The way out: two bars of the theme, then home.
-  section([mode.ending[0], mode.ending[1]], themeA, lead, 1);
-  bars.push({ chord: chordFor(tonic, mode, 0), notes: [{ slot: 0, step: 7 }], closing: true, voice: lead, harmony: true, arp: 1 });
+  section([mode.ending[0], mode.ending[1]], themeA, lead, arps[0]!);
+  bars.push({ chord: chordFor(tonic, mode, 0), notes: [{ slot: 0, step: 7 }], closing: true, voice: lead, harmony: true, arp: arps[0]! });
   bars.push({ chord: chordFor(tonic, mode, 0), notes: [], closing: true, voice: null, harmony: false, arp: 0 });
 
-  const beat = 60 / bpm;
   return {
     beat,
     beats,
     tonic,
     bars,
-    bassPulse: rng() < 0.45,
+    pad: style.pad,
+    bass: style.bass === "sustain" && rng() < 0.4 ? "pulse" : style.bass,
+    perc: style.perc,
+    gain: style.gain,
     arpPattern: pick(ARP_PATTERNS),
     cadence: pick(beats === 3 ? CADENCES_3 : CADENCES_4),
     brightness: 0.8 + rng() * 0.45,
     seconds: bars.length * beat * beats,
-    label: `${mode.name} on ${tonic}, ${beats}/4 at ${Math.round(bpm)}, ${lead} then ${second}`,
+    label: `${style.name}: ${mode.name} on ${tonic}, ${beats}/4 at ${Math.round(bpm)}, ${lead} then ${second}`,
   };
 }
 
@@ -300,11 +364,15 @@ export class Score {
   private readonly hall: GainNode;
   private readonly noise: AudioBuffer;
   private readonly ac: BaseAudioContext;
+  /** Per-song level, so a bare music box and a full hymn sit at the same loudness. */
+  private readonly trim: GainNode;
 
   constructor(ac: BaseAudioContext, destination: AudioNode) {
     this.ac = ac;
     this.out = ac.createGain();
     this.out.connect(destination);
+    this.trim = ac.createGain();
+    this.trim.connect(this.out);
 
     const convolver = ac.createConvolver();
     convolver.buffer = hallImpulse(ac);
@@ -313,15 +381,17 @@ export class Score {
     this.hall = ac.createGain();
     this.hall.connect(convolver);
     convolver.connect(wet);
-    wet.connect(this.out);
+    wet.connect(this.trim);
 
-    const make = (): GainNode => {
+    const make = (to: AudioNode): GainNode => {
       const gain = ac.createGain();
       gain.gain.value = 0;
-      gain.connect(this.out);
+      gain.connect(to);
       return gain;
     };
-    this.layers = { pad: make(), bass: make(), lead: make(), arp: make(), fife: make(), drum: make(), low: make() };
+    // The replay's fife, drum and low strings are the same in every song, so they skip the trim.
+    const t = this.trim;
+    this.layers = { pad: make(t), bass: make(t), lead: make(t), arp: make(t), perc: make(t), fife: make(this.out), drum: make(this.out), low: make(this.out) };
 
     const length = Math.floor(ac.sampleRate * 0.4);
     this.noise = ac.createBuffer(1, length, ac.sampleRate);
@@ -348,34 +418,45 @@ export class Score {
     const bar = song.bars[index];
     if (!bar) return;
     const length = song.beat * song.beats;
-    this.strings(bar.chord, at, length, song.brightness);
-    if (song.bassPulse) {
-      this.bassNote(bar.chord.root, at, song.beat * 1.7);
-      if (song.beats === 4) this.bassNote(bar.chord.root + 7, at + song.beat * 2, song.beat * 1.7);
-    } else {
-      this.bassNote(bar.chord.root, at, length);
+    this.trim.gain.setValueAtTime(song.gain, Math.max(0, at - 0.05));
+    const { root, third } = bar.chord;
+    if (song.pad === "sustain") {
+      this.strings([root, root + 7, root + 12, root + 12 + third], at, length, song.brightness, 0.11, 1.6);
+    } else if (song.pad === "drone") {
+      this.strings([root, root + 7], at, length, song.brightness * 0.8, 0.09, 1.2);
+    } else if (song.pad === "pulse") {
+      // Oom-pah: the bass takes the first beat, the strings answer on the others.
+      for (let beat = 1; beat < song.beats; beat += 1) {
+        this.strings([root + 7, root + 12, root + 12 + third], at + beat * song.beat, song.beat * 0.45, song.brightness * 1.3, 0.1, 0.25);
+      }
     }
+    if (song.bass === "pulse") {
+      this.bassNote(root, at, song.beat * (song.beats === 3 ? 1.1 : 1.7));
+      if (song.beats === 4) this.bassNote(root + 7, at + song.beat * 2, song.beat * 1.7);
+    } else if (song.bass === "sustain") {
+      this.bassNote(root, at, length);
+    }
+    this.percussion(song, index, at);
     this.melody(song, bar, at);
     this.arpeggio(song, bar, at);
     this.drums(song, index, at);
     this.lowStrings(song, bar.chord, at);
   }
 
-  private strings(chord: Chord, at: number, length: number, brightness: number): void {
+  private strings(notes: readonly number[], at: number, length: number, brightness: number, level: number, release: number): void {
     const ac = this.ac;
-    const notes = [chord.root, chord.root + 7, chord.root + 12, chord.root + 12 + chord.third];
     const filter = ac.createBiquadFilter();
     filter.type = "lowpass";
     filter.Q.value = 0.4;
     filter.frequency.setValueAtTime(520 * brightness, at);
     filter.frequency.linearRampToValueAtTime(1150 * brightness, at + length * 0.6);
-    filter.frequency.linearRampToValueAtTime(700 * brightness, at + length + 1.4);
+    filter.frequency.linearRampToValueAtTime(700 * brightness, at + length + release);
     const rise = Math.min(1.1, length * 0.4);
     const env = ac.createGain();
     env.gain.setValueAtTime(0.0001, at);
-    env.gain.linearRampToValueAtTime(0.11, at + rise);
-    env.gain.setValueAtTime(0.11, at + length - 0.2);
-    env.gain.linearRampToValueAtTime(0.0001, at + length + 1.6);
+    env.gain.linearRampToValueAtTime(level, at + rise);
+    env.gain.setValueAtTime(level, at + Math.max(rise, length - 0.2));
+    env.gain.linearRampToValueAtTime(0.0001, at + length + release);
     filter.connect(env);
     env.connect(this.layers.pad);
     this.send(env, 0.5);
@@ -387,7 +468,7 @@ export class Score {
         osc.detune.value = cents;
         osc.connect(filter);
         osc.start(at);
-        osc.stop(at + length + 1.7);
+        osc.stop(at + length + release + 0.1);
       }
     }
   }
@@ -397,7 +478,7 @@ export class Score {
     const env = ac.createGain();
     env.gain.setValueAtTime(0.0001, at);
     env.gain.linearRampToValueAtTime(0.2, at + 0.2);
-    env.gain.setValueAtTime(0.2, at + length - 0.4);
+    env.gain.setValueAtTime(0.2, at + Math.max(0.21, length - 0.4));
     env.gain.linearRampToValueAtTime(0.0001, at + length + 0.3);
     env.connect(this.layers.bass);
     for (const [type, octave, level] of [
@@ -451,7 +532,9 @@ export class Score {
     if (voice === "pluck") this.pluck(midi, at, 0.15 * level, out);
     else if (voice === "bells") this.bells(midi + 12, at, 0.11 * level, out);
     else if (voice === "flute") this.fife(midi, at, held, out, 1.5 * level);
-    else this.cello(midi - 12, at, held, 0.1 * level, out);
+    else if (voice === "fife") this.fife(midi + 12, at, held, out, 1.2 * level);
+    else if (voice === "fiddle") this.cello(midi, at, held, 0.07 * level, out, 2.2);
+    else this.cello(midi - 12, at, held, 0.1 * level, out, 1);
   }
 
   /** A harp figure on the chord tones. */
@@ -494,19 +577,20 @@ export class Score {
   }
 
   /** A bowed string: a slow attack, a dark filter and a late vibrato. */
-  private cello(midi: number, at: number, held: number, level: number, destination: AudioNode): void {
+  private cello(midi: number, at: number, held: number, level: number, destination: AudioNode, open: number): void {
     const ac = this.ac;
-    const end = at + Math.max(0.3, held);
+    const end = at + Math.max(0.16, held);
     const filter = ac.createBiquadFilter();
     filter.type = "lowpass";
     filter.Q.value = 0.8;
-    filter.frequency.setValueAtTime(700, at);
-    filter.frequency.linearRampToValueAtTime(1500, at + 0.15);
-    filter.frequency.linearRampToValueAtTime(1000, end);
+    filter.frequency.setValueAtTime(700 * open, at);
+    filter.frequency.linearRampToValueAtTime(1500 * open, at + Math.min(0.15, held * 0.5));
+    filter.frequency.linearRampToValueAtTime(1000 * open, end);
     const env = ac.createGain();
     env.gain.setValueAtTime(0.0001, at);
-    env.gain.linearRampToValueAtTime(level, at + 0.09);
-    env.gain.setValueAtTime(level * 0.9, Math.max(at + 0.1, end - 0.1));
+    const attack = Math.min(0.09, held * 0.4);
+    env.gain.linearRampToValueAtTime(level, at + attack);
+    env.gain.setValueAtTime(level * 0.9, Math.max(at + attack + 0.01, end - 0.1));
     env.gain.linearRampToValueAtTime(0.0001, end + 0.22);
     filter.connect(env);
     env.connect(destination);
@@ -529,6 +613,41 @@ export class Score {
       osc.start(at);
       osc.stop(end + 0.3);
     }
+  }
+
+  /** What keeps time while planning: a soft field drum for a march, a hand drum for a reel. */
+  private percussion(song: Song, index: number, at: number): void {
+    const out = this.layers.perc;
+    if (song.perc === "march") {
+      const sixteenth = song.beat / 4;
+      song.cadence.forEach((level, slot) => {
+        if (level > 0) this.snare(at + slot * sixteenth, level * 0.5, out);
+      });
+      this.bassDrum(at, 0.5, out);
+    } else if (song.perc === "frame") {
+      const pattern = index % 4 === 3 ? [1, 0.4, 0.6, 0.5, 0.9, 0.5, 0.7, 0.6] : [1, 0, 0.5, 0.45, 0.85, 0, 0.55, 0.4];
+      pattern.forEach((level, slot) => {
+        if (level > 0) this.thump(at + slot * (song.beat / 2), level, out);
+      });
+    }
+  }
+
+  /** A hand drum: a short, dry, tuned knock. */
+  private thump(at: number, level: number, destination: AudioNode): void {
+    const ac = this.ac;
+    const osc = ac.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(150, at);
+    osc.frequency.exponentialRampToValueAtTime(84, at + 0.12);
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.linearRampToValueAtTime(0.3 * level, at + 0.004);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+    osc.connect(env);
+    env.connect(destination);
+    this.send(env, 0.12);
+    osc.start(at);
+    osc.stop(at + 0.22);
   }
 
   /** A field-drum cadence in sixteenths, with a roll into every fourth bar. */
@@ -655,7 +774,7 @@ export class Score {
     breath.stop(at + 0.2);
   }
 
-  private snare(at: number, level: number): void {
+  private snare(at: number, level: number, destination: AudioNode = this.layers.drum): void {
     const ac = this.ac;
     const src = ac.createBufferSource();
     src.buffer = this.noise;
@@ -672,7 +791,7 @@ export class Score {
     src.connect(high);
     high.connect(band);
     band.connect(env);
-    env.connect(this.layers.drum);
+    env.connect(destination);
     this.send(env, 0.25);
     src.start(at, Math.random() * 0.2);
     src.stop(at + 0.15);
@@ -686,7 +805,7 @@ export class Score {
     shellEnv.gain.setValueAtTime(0.22 * level, at);
     shellEnv.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
     shell.connect(shellEnv);
-    shellEnv.connect(this.layers.drum);
+    shellEnv.connect(destination);
     shell.start(at);
     shell.stop(at + 0.1);
   }
