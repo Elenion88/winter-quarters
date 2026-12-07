@@ -19,6 +19,8 @@ export default defineConfig({
     proxy: {
       "/rating": "http://127.0.0.1:8787",
       "/push": "http://127.0.0.1:8787",
+      "/log": "http://127.0.0.1:8787",
+      "/daily": "http://127.0.0.1:8787",
     },
     fs: {
       allow: [path.resolve(root, "..")],

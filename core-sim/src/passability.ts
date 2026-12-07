@@ -11,6 +11,8 @@ export interface MarchPassability {
   /** True when attackers take the unfrozen river-bridge penalty. */
   readonly riverCrossing: boolean;
   readonly denseWoods: boolean;
+  /** True when the march crosses a bridge, a frozen river or a sea lane. */
+  readonly overWater?: boolean;
 }
 
 export function isTerritorySealed(
@@ -128,5 +130,5 @@ export function evaluateMarchPassability(
   const riverCrossing =
     border.borderType === "river_bridge" && !isDeepFreezeActive(hazards);
 
-  return { ok: true, riverCrossing, denseWoods: denseWoods === true };
+  return { ok: true, riverCrossing, denseWoods: denseWoods === true, overWater: border.borderType !== "land" };
 }

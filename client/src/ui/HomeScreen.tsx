@@ -2,7 +2,9 @@ import {
   AI_DIFFICULTIES,
   CONQUEST_THRESHOLD_RATIO,
   CURATED_MAP_IDS,
+  DOCTRINES,
   FACTIONS,
+  doctrineText,
   LANDMARK_DOMINION_EARLIEST_ROUND,
   landmarkDominionThreshold,
   loadCuratedMap,
@@ -12,6 +14,7 @@ import {
 } from "@winter-quarters/core-sim";
 import { useEffect, useMemo, useState } from "react";
 import { CAMPAIGN, MEDAL_NAMES, scenarioOptions } from "../game/campaign";
+import { attemptOpen, beginDaily, dailyBattle, dailyOptions, dayLabel, dayOf, liveStreak, loadDaily } from "../game/daily";
 import type { SetupOptions, TableSize } from "../game/matchSession";
 import { loadProfile, rankTitle, unlockedCount } from "../game/profile";
 import { installState, onInstallChange, promptInstall } from "../net/push";
@@ -21,7 +24,9 @@ import { FieldGuide, hasSeenTutorial, type GuideTab } from "./FieldGuide";
 import { Icon, type IconName } from "./icons";
 import { MapThumb } from "./MapThumb";
 import { normalizeRoomCode } from "./OnlineLobby";
+import { DailyBoard } from "./DailyBoard";
 import { ProfileSheet } from "./ProfileSheet";
+import { Sheet } from "./Sheet";
 import { useLayout } from "./useLayout";
 
 const MAP_BLURBS: Record<CuratedMapId, string> = {
@@ -189,6 +194,16 @@ export function HomeScreen(props: HomeScreenProps) {
   };
 
   const [newcomer] = useState(() => !hasSeenTutorial());
+
+  const [today] = useState(() => dayOf());
+  const [dailyState] = useState(loadDaily);
+  const [boardOpen, setBoardOpen] = useState(false);
+  const battle = useMemo(() => dailyBattle(today), [today]);
+  const dailyMap = maps.find((entry) => entry.id === battle.mapId)!.map;
+  const dailyOpen = attemptOpen(dailyState, today);
+  const dailyDone = dailyState.lastDay === today ? dailyState.lastResult : null;
+  const streak = liveStreak(dailyState, today);
+  const startDaily = () => props.onStart(dailyOptions(battle, beginDaily(today)));
   const startTutorial = () =>
     props.onStart({
       mode: "solo",
@@ -283,6 +298,45 @@ export function HomeScreen(props: HomeScreenProps) {
           </section>
         )}
 
+        {!newcomer && !props.inviteCode && (
+          <section className="invite paper daily-card">
+            <span className="map-thumb-wrap">
+              <MapThumb map={dailyMap} />
+            </span>
+            <div className="daily-card-text">
+              <p className="kicker">
+                Daily battle · {dayLabel(today)}
+                {streak > 0 && (
+                  <span className="streak-chip">
+                    <Icon name="snowflake" /> {streak} {streak === 1 ? "day" : "days"} running
+                  </span>
+                )}
+              </p>
+              <p>
+                <strong>{dailyMap.name}</strong> against {battle.commanders - 1} {SKILLS[battle.skill].title}{" "}
+                {battle.commanders === 2 ? "rival" : "rivals"}
+                {battle.fog ? ", in fog" : ""}. Today everyone commands the{" "}
+                <strong>{FACTION_THEMES[battle.faction].label}</strong> ({DOCTRINES[battle.faction].name}).
+              </p>
+              <p className="daily-card-note">
+                {dailyDone
+                  ? `Your result: ${dailyDone.won ? `won in ${dailyDone.rounds} ${dailyDone.rounds === 1 ? "round" : "rounds"}` : `lost in round ${dailyDone.rounds}`}. A new battle arrives at midnight UTC.`
+                  : dailyOpen
+                    ? "Same map, same weather, same rivals for everybody. Your first attempt is the one that counts."
+                    : "Today's attempt was left unfinished, so it is spent. You can still play for practice."}
+              </p>
+            </div>
+            <div className="daily-card-actions">
+              <button type="button" className={dailyOpen ? "btn primary" : "btn paper-btn"} onClick={startDaily}>
+                <Icon name="play" /> {dailyOpen ? "Fight today's battle" : "Practise it again"}
+              </button>
+              <button type="button" className="btn paper-btn" onClick={() => setBoardOpen(true)}>
+                <Icon name="chart" /> Standings
+              </button>
+            </div>
+          </section>
+        )}
+
         {props.inviteCode && (
           <section className="invite paper">
             <div>
@@ -364,8 +418,8 @@ export function HomeScreen(props: HomeScreenProps) {
                   </p>
                 )}
                 <div className="field">
-                  <span className="field-label">Your colors</span>
-                  <div className="faction-row" role="radiogroup" aria-label="Faction colors">
+                  <span className="field-label">Your army</span>
+                  <div className="faction-row" role="radiogroup" aria-label="Army">
                     {FACTIONS.map((faction) => (
                       <button
                         key={faction}
@@ -379,7 +433,10 @@ export function HomeScreen(props: HomeScreenProps) {
                         onClick={() => update({ faction })}
                       />
                     ))}
-                    <span className="field-note">{FACTION_THEMES[choice.faction].label}</span>
+                    <span className="field-note">
+                      <strong>{FACTION_THEMES[choice.faction].label}: {DOCTRINES[choice.faction].name}.</strong>{" "}
+                      {doctrineText(choice.faction)}
+                    </span>
                   </div>
                 </div>
               </section>
@@ -462,8 +519,8 @@ export function HomeScreen(props: HomeScreenProps) {
 
                   {mode !== "friends" && (
                     <div className="field">
-                      <span className="field-label">{mode === "solo" ? "Your colors" : "First player's colors"}</span>
-                      <div className="faction-row" role="radiogroup" aria-label="Faction colors">
+                      <span className="field-label">{mode === "solo" ? "Your army" : "First player's army"}</span>
+                      <div className="faction-row" role="radiogroup" aria-label="Army">
                         {FACTIONS.map((faction) => (
                           <button
                             key={faction}
@@ -477,7 +534,10 @@ export function HomeScreen(props: HomeScreenProps) {
                             onClick={() => update({ faction })}
                           />
                         ))}
-                        <span className="field-note">{FACTION_THEMES[choice.faction].label}</span>
+                        <span className="field-note">
+                      <strong>{FACTION_THEMES[choice.faction].label}: {DOCTRINES[choice.faction].name}.</strong>{" "}
+                      {doctrineText(choice.faction)}
+                    </span>
                       </div>
                     </div>
                   )}
@@ -612,6 +672,9 @@ export function HomeScreen(props: HomeScreenProps) {
         </div>
       </div>
 
+      <Sheet open={boardOpen} title={`Daily battle · ${dayLabel(today)}`} onClose={() => setBoardOpen(false)}>
+        <div className="profile">{boardOpen && <DailyBoard day={today} />}</div>
+      </Sheet>
       <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} profile={profile} />
       <FieldGuide tab={guide} onTab={setGuide} onClose={() => setGuide(null)} showKeyboard={layout === "wide"} />
     </div>

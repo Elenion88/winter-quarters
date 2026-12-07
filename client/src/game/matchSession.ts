@@ -3,13 +3,12 @@ import {
   bootstrapAiMatch,
   generateAiOrders,
   loadCuratedMap,
-  playerHoldsCommandArsenal,
   reinforcementIncome,
   emptyRecap,
   recordRound,
   resolveRound,
   seatsFromPersonalities,
-  tacticalOrderCap,
+  orderCapFor as armyOrderCap,
   type AiDifficulty,
   type AiPersonality,
   type CuratedMapId,
@@ -90,6 +89,9 @@ export interface SetupOptions {
   readonly scenarioId?: string;
   /** Campaign handicap: extra troops on every rival starting territory. */
   readonly rivalHeadStart?: number;
+  /** The daily battle for this UTC day, and whether this is the attempt that counts. */
+  readonly daily?: string;
+  readonly dailyCounts?: boolean;
 }
 
 /**
@@ -220,7 +222,7 @@ export function currentSeat(session: MatchSession): SeatConfig {
 }
 
 export function orderCapFor(session: MatchSession, playerId: PlayerId): number {
-  return tacticalOrderCap(playerHoldsCommandArsenal(session.state, session.map, playerId));
+  return armyOrderCap(session.state, session.map, playerId);
 }
 
 export function revealPassCurtain(session: MatchSession): MatchSession {

@@ -39,8 +39,8 @@ export const CAMPAIGN: readonly Scenario[] = [
     commanders: 2,
     skill: "easy",
     fog: false,
-    gold: 6,
-    silver: 8,
+    gold: 4,
+    silver: 6,
   },
   {
     id: "the-horseshoe",
@@ -53,7 +53,7 @@ export const CAMPAIGN: readonly Scenario[] = [
     skill: "easy",
     fog: true,
     gold: 7,
-    silver: 10,
+    silver: 9,
   },
   {
     id: "iron-pass",
@@ -65,8 +65,8 @@ export const CAMPAIGN: readonly Scenario[] = [
     commanders: 2,
     skill: "normal",
     fog: false,
-    gold: 9,
-    silver: 11,
+    gold: 7,
+    silver: 10,
   },
   {
     id: "three-sisters",
@@ -79,7 +79,7 @@ export const CAMPAIGN: readonly Scenario[] = [
     skill: "easy",
     fog: true,
     gold: 10,
-    silver: 13,
+    silver: 14,
   },
   {
     id: "four-winds",
@@ -91,8 +91,8 @@ export const CAMPAIGN: readonly Scenario[] = [
     commanders: 4,
     skill: "easy",
     fog: true,
-    gold: 6,
-    silver: 10,
+    gold: 13,
+    silver: 15,
   },
   {
     id: "great-lake",
@@ -105,7 +105,7 @@ export const CAMPAIGN: readonly Scenario[] = [
     skill: "normal",
     fog: true,
     gold: 11,
-    silver: 14,
+    silver: 15,
   },
   {
     id: "the-long-winter",
@@ -131,8 +131,8 @@ export const CAMPAIGN: readonly Scenario[] = [
     skill: "hard",
     fog: true,
     rivalHeadStart: 2,
-    gold: 9,
-    silver: 12,
+    gold: 8,
+    silver: 11,
   },
 ];
 

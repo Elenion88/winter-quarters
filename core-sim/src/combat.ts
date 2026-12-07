@@ -2,6 +2,8 @@
  * Deterministic combat math. No dice. Preview and resolution share this path.
  */
 
+import { PLAIN_DOCTRINE, type Doctrine } from "./doctrine.js";
+
 export const ENTRENCH_BONUS_RATE = 0.25;
 export const ENTRENCH_BONUS_FLOOR = 1;
 export const STAR_FORT_BONUS_RATE = 0.35;
@@ -16,12 +18,12 @@ export const OVERWHELMING_RATIO = 2;
  * everything it faces loses only half as many troops (rounded up). Defenders never
  * get this, so massing for a decisive blow beats trading evenly.
  */
-export function isOverwhelming(ownPower: number, opposingPower: number): boolean {
-  return opposingPower > 0 && ownPower >= OVERWHELMING_RATIO * opposingPower;
+export function isOverwhelming(ownPower: number, opposingPower: number, ratio: number = OVERWHELMING_RATIO): boolean {
+  return opposingPower > 0 && ownPower >= ratio * opposingPower;
 }
 
-export function assaultLosses(rawLosses: number, ownPower: number, opposingPower: number): number {
-  return isOverwhelming(ownPower, opposingPower) ? Math.ceil(rawLosses / 2) : rawLosses;
+export function assaultLosses(rawLosses: number, ownPower: number, opposingPower: number, ratio: number = OVERWHELMING_RATIO): number {
+  return isOverwhelming(ownPower, opposingPower, ratio) ? Math.ceil(rawLosses / 2) : rawLosses;
 }
 
 export interface CombatSideInput {
@@ -32,6 +34,9 @@ export interface CombatSideInput {
   /** Attacker-only modifiers. */
   readonly riverCrossing?: boolean;
   readonly denseWoods?: boolean;
+  readonly overWater?: boolean;
+  /** The army's standing trait. Neutral garrisons have none. */
+  readonly doctrine?: Doctrine;
 }
 
 export interface CombatSideResult {
@@ -58,8 +63,8 @@ export function roundNearest(value: number): number {
   return Math.round(value);
 }
 
-export function applyWoodsAttrition(troops: number, denseWoods: boolean): number {
-  if (!denseWoods || troops < WOODS_AMBUSH_THRESHOLD) return troops;
+export function applyWoodsAttrition(troops: number, denseWoods: boolean, doctrine: Doctrine = PLAIN_DOCTRINE): number {
+  if (!denseWoods || doctrine.pathfinder || troops < WOODS_AMBUSH_THRESHOLD) return troops;
   return Math.max(0, troops - WOODS_AMBUSH_LOSS);
 }
 
@@ -67,11 +72,14 @@ export function defenderPower(
   troops: number,
   entrenched: boolean,
   starFort: boolean,
+  doctrine: Doctrine = PLAIN_DOCTRINE,
+  /** Share of the works the attacker's siege train ignores. */
+  siege = 0,
 ): number {
   if (troops <= 0) return 0;
   let multiplier = 1;
-  if (entrenched) multiplier += ENTRENCH_BONUS_RATE;
-  if (starFort) multiplier += STAR_FORT_BONUS_RATE;
+  if (entrenched) multiplier += doctrine.entrenchRate * (1 - siege);
+  if (starFort) multiplier += STAR_FORT_BONUS_RATE * (1 - siege);
   let power = troops * multiplier;
   if (entrenched) power = Math.max(power, troops + ENTRENCH_BONUS_FLOOR);
   return power;
@@ -81,12 +89,14 @@ export function attackerPower(
   troops: number,
   riverCrossing: boolean,
   denseWoods: boolean,
+  doctrine: Doctrine = PLAIN_DOCTRINE,
+  overWater = false,
 ): { troopsAfterAttrition: number; power: number } {
-  const troopsAfterAttrition = applyWoodsAttrition(troops, denseWoods);
+  const troopsAfterAttrition = applyWoodsAttrition(troops, denseWoods, doctrine);
   if (troopsAfterAttrition <= 0) return { troopsAfterAttrition: 0, power: 0 };
-  const power = riverCrossing
-    ? troopsAfterAttrition * (1 - RIVER_CROSSING_PENALTY)
-    : troopsAfterAttrition;
+  const marine = doctrine.waterBonus > 0;
+  const crossing = marine ? (overWater || riverCrossing ? 1 + doctrine.waterBonus : 1) : riverCrossing ? 1 - RIVER_CROSSING_PENALTY : 1;
+  const power = troopsAfterAttrition * crossing * (1 + doctrine.attackBonus);
   return { troopsAfterAttrition, power };
 }
 
@@ -110,20 +120,25 @@ export function resolveTwoWayCombat(
   attacker: CombatSideInput,
   defender: CombatSideInput,
 ): [CombatSideResult, CombatSideResult] {
+  const doctrine = attacker.doctrine ?? PLAIN_DOCTRINE;
   const atk = attackerPower(
     attacker.troops,
     attacker.riverCrossing === true,
     attacker.denseWoods === true,
+    doctrine,
+    attacker.overWater === true,
   );
   const defPower = defenderPower(
     defender.troops,
     defender.entrenched === true,
     defender.starFort === true,
+    defender.doctrine,
+    doctrine.siege,
   );
-  const overwhelming = isOverwhelming(atk.power, defPower);
+  const overwhelming = isOverwhelming(atk.power, defPower, doctrine.overwhelmRatio);
   const attackerCombatLosses = Math.min(
     atk.troopsAfterAttrition,
-    assaultLosses(roundNearest(defPower), atk.power, defPower),
+    assaultLosses(roundNearest(defPower), atk.power, defPower, doctrine.overwhelmRatio),
   );
   const defenderLosses = Math.min(defender.troops, roundNearest(atk.power));
   return [
@@ -147,15 +162,18 @@ export function resolveMultiWayCombat(sides: readonly MultiWaySideInput[]): Comb
         side.troops,
         side.entrenched === true,
         side.starFort === true,
+        side.doctrine,
       );
-      return { troopsIn: side.troops, afterAttrition: side.troops, power, attacker: false };
+      return { troopsIn: side.troops, afterAttrition: side.troops, power, attacker: false, ratio: OVERWHELMING_RATIO };
     }
+    const doctrine = side.doctrine ?? PLAIN_DOCTRINE;
     const atk = attackerPower(
       side.troops,
       side.riverCrossing === true,
       side.denseWoods === true,
+      doctrine,
     );
-    return { troopsIn: side.troops, afterAttrition: atk.troopsAfterAttrition, power: atk.power, attacker: true };
+    return { troopsIn: side.troops, afterAttrition: atk.troopsAfterAttrition, power: atk.power, attacker: true, ratio: doctrine.overwhelmRatio };
   });
 
   return prepared.map((self) => {
@@ -164,9 +182,9 @@ export function resolveMultiWayCombat(sides: readonly MultiWaySideInput[]): Comb
       if (other === self) continue;
       opposingPower += other.power;
     }
-    const overwhelming = self.attacker && isOverwhelming(self.power, opposingPower);
+    const overwhelming = self.attacker && isOverwhelming(self.power, opposingPower, self.ratio);
     const raw = roundNearest(opposingPower);
-    const combatLosses = Math.min(self.afterAttrition, overwhelming ? assaultLosses(raw, self.power, opposingPower) : raw);
+    const combatLosses = Math.min(self.afterAttrition, overwhelming ? Math.ceil(raw / 2) : raw);
     return finalizeSide(self.troopsIn, self.afterAttrition, self.power, combatLosses, overwhelming);
   });
 }
@@ -201,6 +219,8 @@ export function resolveBorderClash(
   troopsA: number,
   troopsB: number,
   riverCrossing: boolean,
+  doctrineA: Doctrine = PLAIN_DOCTRINE,
+  doctrineB: Doctrine = PLAIN_DOCTRINE,
 ): {
   sideA: CombatSideResult;
   sideB: CombatSideResult;
@@ -210,8 +230,8 @@ export function resolveBorderClash(
   // Applying it to both let two equal stacks each limp away from a "tie" with a survivor.
   void riverCrossing;
   const results = resolveMultiWayCombat([
-    { troops: troopsA, role: "attacker" },
-    { troops: troopsB, role: "attacker" },
+    { troops: troopsA, role: "attacker", doctrine: doctrineA },
+    { troops: troopsB, role: "attacker", doctrine: doctrineB },
   ]);
   const sideA = results[0]!;
   const sideB = results[1]!;

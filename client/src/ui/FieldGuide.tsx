@@ -1,4 +1,4 @@
-import type { DispatchEvent, MapGraph, MatchState, PlayerId } from "@winter-quarters/core-sim";
+import { DOCTRINES, FACTIONS, doctrineText, type DispatchEvent, type MapGraph, type MatchState, type PlayerId } from "@winter-quarters/core-sim";
 import type { ReactNode } from "react";
 import {
   describeEvent,
@@ -125,7 +125,7 @@ function Rules(props: { readonly showKeyboard: boolean; readonly goal: VictoryGo
             <h3>1. Place your militia</h3>
             <p>
               Each round you raise fresh militia. Tap your own territories to place them, on at most 2 territories. All of
-              it must be placed. New militia stay where they land this round, but the troops already there can still march.
+              it must be placed. New militia arrive before anyone marches, so they can attack this same round.
             </p>
           </div>
         </li>
@@ -134,7 +134,7 @@ function Rules(props: { readonly showKeyboard: boolean; readonly goal: VictoryGo
             <Icon name="march" />
           </span>
           <div>
-            <h3>2. Give up to 3 orders</h3>
+            <h3>2. Give up to 3 orders (one more with a Command Arsenal, one more for Rangers)</h3>
             <p>
               <strong>March:</strong> tap one of your territories, then a highlighted neighbour. Red outlines are attacks,
               green are moves between your own lands. Choose how many troops go; one always stays behind. The forecast
@@ -172,6 +172,20 @@ function Rules(props: { readonly showKeyboard: boolean; readonly goal: VictoryGo
         <li>Attacking columns of 6 or more lose 1 troop going into dense woods (the fir-speckled territories).</li>
         <li>A Star Fort's defenders fight at +35%.</li>
         <li>Two enemy columns swapping places clash on the road first; only the winner carries on.</li>
+      </ul>
+
+      <h3>The six armies</h3>
+      <p>Every army fights by the rules above, with one standing advantage of its own.</p>
+      <ul className="bullets armies">
+        {FACTIONS.map((faction) => (
+          <li key={faction}>
+            <span className="swatch" style={{ background: FACTION_THEMES[faction].banner }} />
+            <strong>
+              {FACTION_THEMES[faction].label}: {DOCTRINES[faction].name}.
+            </strong>{" "}
+            {doctrineText(faction)}
+          </li>
+        ))}
       </ul>
 
       <h3>Weather</h3>

@@ -1,4 +1,4 @@
-const CACHE = "frost-shell-v4";
+const CACHE = "frost-shell-v5";
 const SHELL = [
   "/",
   "/manifest.json",
@@ -33,6 +33,8 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname === "/health" ||
     url.pathname === "/rating" ||
+    url.pathname === "/log" ||
+    url.pathname === "/daily" ||
     url.pathname === "/rooms" ||
     url.pathname.startsWith("/rooms/") ||
     url.pathname.startsWith("/push/")

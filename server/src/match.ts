@@ -12,6 +12,7 @@ import {
   seatsFromPersonalities,
   validateOrders,
   bootstrapAiMatch,
+  doctrineOf,
   type CuratedMapId,
   type DispatchEvent,
   type Emote,
@@ -398,6 +399,7 @@ export class AuthoritativeMatch {
       map: this.map,
       playerIds: this.seats.map((entry) => entry.playerId),
       holdsCommandArsenal: playerHoldsCommandArsenal(this.state, this.map, playerId),
+      extraOrders: doctrineOf(this.state, playerId).extraOrders,
     });
     if (!parsed.ok) return parsed.issues.map((issue) => issue.message).join("; ");
     if (parsed.value.playerId !== playerId) return "orders must be for your own seat";

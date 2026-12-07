@@ -10,7 +10,7 @@ import type {
   TerritoryId,
   TurnOrderPayload,
 } from "@winter-quarters/core-sim";
-import { ORDER_CAPS } from "@winter-quarters/core-sim";
+import { ORDER_CAPS, RULES } from "@winter-quarters/core-sim";
 
 export interface OrderDraft {
   readonly reinforcements: ReinforcementPlacement[];
@@ -85,13 +85,13 @@ export function toPayload(
 export function troopsAvailable(
   state: MatchState,
   territoryId: TerritoryId,
-  _draft: OrderDraft,
+  draft: OrderDraft,
 ): number {
   const tile = state.territories.find((t) => t.territoryId === territoryId);
   if (!tile) return 0;
-  // Militia placed this round stay where they land, so only the garrison already
-  // standing here can march. The draft is kept in the signature for callers.
-  return Math.max(0, tile.troopCount - ORDER_CAPS.minGarrison);
+  // Militia placed this round arrive before any column leaves, so they can march too.
+  const militia = RULES.militiaMarch ? reinforcedCount(draft, territoryId) : 0;
+  return Math.max(0, tile.troopCount + militia - ORDER_CAPS.minGarrison);
 }
 
 export function addEntrench(draft: OrderDraft, territoryId: TerritoryId): OrderDraft {
@@ -194,8 +194,14 @@ export function withdrawReinforcement(
   if (prev <= 0) return draft;
   const take = Math.min(prev, amount ?? prev);
   const left = prev - take;
+  // A column leaving here may have counted on these militia: shrink it by as many.
+  const tacticalOrders = draft.tacticalOrders.flatMap((order) => {
+    if (order.type !== "march" || order.fromId !== territoryId) return [order];
+    return order.troopCount > take ? [{ ...order, troopCount: order.troopCount - take }] : [];
+  });
   return {
     ...draft,
+    tacticalOrders,
     reinforcements:
       left > 0
         ? draft.reinforcements.map((r) =>

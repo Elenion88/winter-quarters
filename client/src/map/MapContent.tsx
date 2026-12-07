@@ -11,6 +11,7 @@ import {
 } from "@winter-quarters/core-sim";
 import { memo, useMemo, type ReactNode } from "react";
 import { fogWord, type FogBand } from "../game/describe";
+import type { RingStyle } from "../game/rewards";
 import { FACTION_THEMES, REGION_FILLS, factionShapePath } from "../theme/factions";
 import { MapGlyph, type IconName } from "../ui/icons";
 import { scatterTerrain, sharedOutline, type Sprite } from "./cartography";
@@ -51,6 +52,8 @@ export interface MapContentProps {
   readonly effects?: boolean;
   /** Draw each faction's tokens in its own shape, so colour is not the only cue. */
   readonly shapes?: boolean;
+  /** An earned ring, drawn round the tokens of the player looking at the map. */
+  readonly ring?: { readonly ownerId: PlayerId; readonly style: RingStyle } | null;
 }
 
 /** How far (map units) the sea extends past the map frame on every side. */
@@ -809,6 +812,20 @@ function MapContentImpl(props: MapContentProps) {
               ) : (
                 <>
                   <circle r={r * 1.14} fill="rgba(10, 20, 32, 0.28)" cy={r * 0.1} />
+                  {props.ring && tile.ownerId === props.ring.ownerId && (
+                    <g className="token-ring" fill="none">
+                      <circle
+                        r={r * 1.34}
+                        stroke={props.ring.style.stroke}
+                        strokeWidth={r * props.ring.style.width}
+                        strokeDasharray={props.ring.style.dash?.split(" ").map((part) => Number(part) * r).join(" ")}
+                        strokeLinecap="round"
+                      />
+                      {props.ring.style.outer && (
+                        <circle r={r * 1.5} stroke={props.ring.style.outer} strokeWidth={r * 0.045} opacity={0.85} />
+                      )}
+                    </g>
+                  )}
                   {props.shapes && faction ? (
                     <path
                       d={factionShapePath(faction, r)}

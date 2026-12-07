@@ -4,12 +4,12 @@
  * the rules engine still has the final say when orders are sealed.
  */
 import {
-  ENTRENCH_BONUS_RATE,
   RIVER_CROSSING_PENALTY,
   SCOUT_MARCH_MAX,
   STAR_FORT_BONUS_RATE,
   WOODS_AMBUSH_LOSS,
   WOODS_AMBUSH_THRESHOLD,
+  doctrineOf,
   evaluateMarchPassability,
   findBorder,
   previewMarchAttack,
@@ -105,8 +105,18 @@ export function marchForecast(input: {
 
   const pass = evaluateMarchPassability(map, state.activeHazards, fromId, toId, troops);
   const notes: string[] = [];
-  if (pass.ok && pass.riverCrossing) notes.push(`Bridge crossing: your attack is ${pct(RIVER_CROSSING_PENALTY)} weaker.`);
-  if (pass.ok && pass.denseWoods) {
+  // The army's own trait first, where it changes this march.
+  const mine = doctrineOf(state, you);
+  const theirs = doctrineOf(state, dest.ownerId);
+  if (pass.ok && mine.waterBonus > 0 && pass.overWater) {
+    notes.push(`${mine.name}: your attack over water is ${pct(mine.waterBonus)} stronger.`);
+  } else if (pass.ok && pass.riverCrossing) {
+    notes.push(`Bridge crossing: your attack is ${pct(RIVER_CROSSING_PENALTY)} weaker.`);
+  }
+  if (mine.attackBonus > 0) notes.push(`${mine.name}: your attack is ${pct(mine.attackBonus)} stronger.`);
+  if (pass.ok && pass.denseWoods && mine.pathfinder) {
+    notes.push(`${mine.name}: no ambush in these woods.`);
+  } else if (pass.ok && pass.denseWoods) {
     notes.push(
       troops >= WOODS_AMBUSH_THRESHOLD
         ? `Dense woods: columns of ${WOODS_AMBUSH_THRESHOLD} or more lose ${WOODS_AMBUSH_LOSS} on the way in.`
@@ -145,11 +155,15 @@ export function marchForecast(input: {
     if (needed !== null && crushing !== null) break;
   }
   if (preview.attacker.overwhelming) {
-    notes.unshift("Overwhelming force: double their strength, so you lose only half as many.");
+    notes.unshift(
+      mine.overwhelmRatio < 2
+        ? `${mine.name}: ${mine.overwhelmRatio}× their strength is overwhelming, so you lose only half as many.`
+        : "Overwhelming force: double their strength, so you lose only half as many.",
+    );
   } else if (crushing !== null) {
     notes.push(`Send ${crushing} for overwhelming force: half the losses.`);
   }
-  const caveat = `Forecast from what you can see now. Reinforcements, other marches, or digging in (+${pct(ENTRENCH_BONUS_RATE)}) can change it.`;
+  const caveat = `Forecast from what you can see now. Reinforcements, other marches, or digging in (+${pct(theirs.entrenchRate)}) can change it.`;
 
   if (preview.outcome === "attacker_wins") {
     const left = preview.attacker.troopsOut;

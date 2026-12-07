@@ -10,6 +10,7 @@ import type {
   VictoryMode,
 } from "../match-state.js";
 import { FACTIONS } from "../match-state.js";
+import { RULES } from "../doctrine.js";
 import { generateWeather } from "../weather.js";
 import type { AiPersonality } from "./personalities.js";
 
@@ -83,7 +84,7 @@ export function bootstrapAiMatch(input: BootstrapAiMatchInput): MatchState {
       territories.push({
         territoryId,
         ownerId,
-        troopCount: STARTING_PLAYER_TROOPS,
+        troopCount: RULES.startTroops,
         isEntrenched: false,
       });
     }

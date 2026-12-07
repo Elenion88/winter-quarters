@@ -14,8 +14,12 @@ import {
   type SetupOptions,
 } from "./game/matchSession";
 import { MEDAL_NAMES, medalFor, scenarioById, CAMPAIGN, scenarioOptions } from "./game/campaign";
+import { dayLabel, finishDaily, type DailyOutcome } from "./game/daily";
 import { placeReinforcement } from "./game/orderDraft";
 import { recordMatch } from "./game/profile";
+import { chosenTitle, currentStanding, earnedIds, REWARDS, type Reward } from "./game/rewards";
+import { useMatchJournal, type JournalMatch } from "./net/journal";
+import { DailyBoard } from "./ui/DailyBoard";
 import { bootOnline, createRoom, joinRoom, leaveOnline, quickPlay, useOnlineTable } from "./net/onlineTable";
 import { HomeScreen } from "./ui/HomeScreen";
 import { Icon } from "./ui/icons";
@@ -98,7 +102,7 @@ export default function App() {
       key={matchNo}
       session={session}
       setSession={setSession}
-      onPlayAgain={() => start({ ...session.options, tutorial: false })}
+      onPlayAgain={() => start({ ...session.options, tutorial: false, dailyCounts: false })}
       onStart={start}
     />
     </Suspense>
@@ -121,18 +125,66 @@ function LocalMatch(props: {
   const won = session.state.winnerId === session.humanSeatOrder[0];
   const rounds = session.recap.rounds;
   const medal = scenario && won ? medalFor(scenario, rounds) : 0;
+  const daily = session.options.daily;
+  const dailyCounts = daily !== undefined && session.options.dailyCounts === true;
+  const [dailyEntry, setDailyEntry] = useState<(DailyOutcome & { title: string }) | null>(null);
+  const [unlocked, setUnlocked] = useState<readonly Reward[]>([]);
+
+  const journalMatch = useMemo(
+    (): JournalMatch => ({
+      mode: session.options.tutorial
+        ? "tutorial"
+        : daily
+          ? dailyCounts
+            ? "daily"
+            : "practice"
+          : scenario
+            ? "campaign"
+            : solo
+              ? "skirmish"
+              : "pass",
+      map: session.mapId,
+      scenario: scenario?.id,
+      level: session.options.aiDifficulty ?? "normal",
+      faction: session.seats[0]?.faction,
+      commanders: session.seats.length,
+    }),
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  useMatchJournal(journalMatch, session.state.roundNumber, decided ? { won: solo && won, medal: medal || undefined } : null);
+
   const recorded = useRef(false);
   useEffect(() => {
     if (!decided || !solo || recorded.current) return;
     recorded.current = true;
     const skill = session.options.aiDifficulty ?? "normal";
+    const before = earnedIds(currentStanding());
+    if (daily && dailyCounts) {
+      const outcome: DailyOutcome = {
+        won,
+        rounds,
+        land: session.state.territories.filter((tile) => tile.ownerId === session.humanSeatOrder[0]).length,
+      };
+      finishDaily(daily, outcome);
+      setDailyEntry({ ...outcome, title: chosenTitle(currentStanding()).name });
+    }
+    window.setTimeout(() => {
+      const after = earnedIds(currentStanding());
+      setUnlocked(REWARDS.filter((reward) => after.has(reward.id) && !before.has(reward.id)));
+    }, 0);
     recordMatch({
       kind: scenario ? "campaign" : "solo",
       mapId: session.mapId,
       commanders: session.seats.length,
       won,
       rounds,
-      detail: scenario ? scenario.title : `${{ easy: "Recruit", normal: "Captain", hard: "General" }[skill]} AI`,
+      detail: scenario
+        ? scenario.title
+        : daily
+          ? dailyCounts
+            ? "Daily battle"
+            : "Daily battle, practice"
+          : `${{ easy: "Recruit", normal: "Captain", hard: "General" }[skill]} AI`,
       aiLevel: scenario ? undefined : skill,
       scenarioId: scenario?.id,
       medal,
@@ -140,7 +192,17 @@ function LocalMatch(props: {
   }, [decided]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nextScenario = scenario && won ? CAMPAIGN[CAMPAIGN.indexOf(scenario) + 1] : undefined;
-  const honours =
+  const earnedNote =
+    unlocked.length > 0 ? (
+      <p className="honour unlocked">
+        <Icon name="star" /> <strong>Earned</strong>
+        <span>
+          {unlocked.map((reward) => `${reward.name} ${reward.kind === "ring" ? "token ring" : "title"}`).join(", ")}. Wear it
+          from your record on the menu.
+        </span>
+      </p>
+    ) : null;
+  const campaignHonours =
     scenario && decided ? (
       <div className={`honour campaign ${["", "bronze", "silver", "gold"][medal]}`}>
         <p>
@@ -170,6 +232,30 @@ function LocalMatch(props: {
           </button>
         )}
       </div>
+    ) : null;
+  const dailyHonours =
+    daily && decided ? (
+      <div className="honour campaign daily">
+        <p>
+          <Icon name="flag" /> <strong>Daily battle · {dayLabel(daily)}</strong>
+          <span>
+            {dailyCounts
+              ? won
+                ? `Won in ${rounds} ${rounds === 1 ? "round" : "rounds"}. This is your result for today.`
+                : "Lost. This is your result for today; play again for practice."
+              : "A practice run: your first attempt today is the one on the standings."}
+          </span>
+        </p>
+        {(!dailyCounts || dailyEntry) && <DailyBoard day={daily} entry={dailyCounts ? (dailyEntry ?? undefined) : undefined} />}
+      </div>
+    ) : null;
+  const honours =
+    campaignHonours || dailyHonours || earnedNote ? (
+      <>
+        {campaignHonours}
+        {dailyHonours}
+        {earnedNote}
+      </>
     ) : null;
 
   const shared = session.mode === "pass_and_play";

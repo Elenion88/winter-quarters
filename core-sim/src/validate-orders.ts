@@ -2,6 +2,7 @@ import type { MapGraph } from "./map-graph.js";
 import type { MatchState } from "./match-state.js";
 import { ORDER_CAPS, tacticalOrderCap } from "./order-caps.js";
 import { evaluateMarchPassability } from "./passability.js";
+import { orderCapFor, RULES } from "./doctrine.js";
 import { playerHoldsCommandArsenal, reinforcementIncome } from "./reinforcements.js";
 import type { SchemaIssue } from "./schema.js";
 import type { TurnOrderPayload } from "./turn-order.js";
@@ -44,8 +45,7 @@ export function validateOrders(
     issues.push({ path: "$.playerId", message: "eliminated players cannot submit orders" });
   }
 
-  const holdsArsenal = playerHoldsCommandArsenal(state, map, orders.playerId);
-  const tacticalCap = tacticalOrderCap(holdsArsenal);
+  const tacticalCap = orderCapFor(state, map, orders.playerId);
   if (orders.reinforcements.length > ORDER_CAPS.reinforcementTargets) {
     issues.push({
       path: "$.reinforcements",
@@ -74,14 +74,14 @@ export function validateOrders(
     });
   }
 
-  const reinforced = new Set<string>();
+  const reinforced = new Map<string, number>();
   for (let index = 0; index < orders.reinforcements.length; index += 1) {
     const placement = orders.reinforcements[index]!;
     const path = `$.reinforcements[${index}]`;
     if (reinforced.has(placement.territoryId)) {
       issues.push({ path: `${path}.territoryId`, message: "duplicate territory" });
     }
-    reinforced.add(placement.territoryId);
+    reinforced.set(placement.territoryId, Math.max(0, placement.troopCount));
     const tile = state.territories.find(
       (territory) => territory.territoryId === placement.territoryId,
     );
@@ -139,7 +139,8 @@ export function validateOrders(
     }
     // Checked against the garrison before this round's militia arrive: new militia
     // stay put, but the troops already there may still march.
-    if (fromTile.troopCount - order.troopCount < ORDER_CAPS.minGarrison) {
+    const standing = fromTile.troopCount + (RULES.militiaMarch ? (reinforced.get(order.fromId) ?? 0) : 0);
+    if (standing - order.troopCount < ORDER_CAPS.minGarrison) {
       issues.push({
         path: `${path}.troopCount`,
         message: `must leave at least ${ORDER_CAPS.minGarrison} garrison troop`,

@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { CAMPAIGN, MEDAL_NAMES } from "../game/campaign";
+import { cleanName, commanderName, liveStreak, loadDaily, setCommanderName } from "../game/daily";
+import { choose, chosenRing, chosenTitle, REWARDS, RING_STYLES, rememberRating, rememberedRating, type Reward } from "../game/rewards";
+import { journalOn, setJournalOn } from "../net/journal";
 import { medalCounts, rankTitle, type MatchRecord, type Profile } from "../game/profile";
 import { fetchRating, type OnlineRating } from "../net/identity";
 import { Icon } from "./icons";
@@ -54,12 +57,67 @@ export function ProfileSheet(props: { readonly open: boolean; readonly onClose: 
     if (!props.open) return;
     let live = true;
     void fetchRating().then((value) => {
-      if (live) setRating(value);
+      if (!live) return;
+      setRating(value);
+      if (value) rememberRating(value.games > 0 ? value.rating : null);
     });
     return () => {
       live = false;
     };
   }, [props.open]);
+
+  const [daily] = useState(loadDaily);
+  const [name, setName] = useState(commanderName);
+  const [sharing, setSharing] = useState(journalOn);
+  const standing = {
+    profile,
+    daily,
+    rating: rating ? (rating.games > 0 ? rating.rating : null) : rememberedRating(),
+  };
+  const [, repaint] = useState(0);
+  const wornTitle = chosenTitle(standing);
+  const wornRing = chosenRing(standing);
+  const rewardButton = (reward: Reward) => {
+    const earned = reward.earned(standing);
+    const worn = reward.id === wornTitle.id || reward.id === wornRing.id;
+    const ring = RING_STYLES[reward.id.slice(2)];
+    return (
+      <button
+        key={reward.id}
+        type="button"
+        role="radio"
+        aria-checked={worn}
+        disabled={!earned}
+        className={`reward${worn ? " on" : ""}${earned ? "" : " locked"}`}
+        onClick={() => {
+          choose(reward);
+          repaint((n) => n + 1);
+        }}
+      >
+        {reward.kind === "ring" && (
+          <svg viewBox="-20 -20 40 40" className="reward-ring" aria-hidden="true">
+            {ring && (
+              <circle
+                r={13.4}
+                fill="none"
+                stroke={ring.stroke}
+                strokeWidth={10 * ring.width}
+                strokeDasharray={ring.dash?.split(" ").map((part) => Number(part) * 10).join(" ")}
+                strokeLinecap="round"
+              />
+            )}
+            {ring?.outer && <circle r={15} fill="none" stroke={ring.outer} strokeWidth={0.45} />}
+            <circle r={10} fill="#3d5a80" stroke="#f4efe4" strokeWidth={2} />
+          </svg>
+        )}
+        <span>
+          <strong>{reward.name}</strong>
+          <small>{earned ? (worn ? "Wearing" : "Earned") : reward.how}</small>
+        </span>
+        {!earned && <Icon name="lock" />}
+      </button>
+    );
+  };
 
   const medals = medalCounts(profile);
   const cleared = CAMPAIGN.filter((scenario) => profile.campaign[scenario.id]).length;
@@ -107,6 +165,40 @@ export function ProfileSheet(props: { readonly open: boolean; readonly onClose: 
           <p className="quiet">Your rating starts at 1000 and moves after any online war with another person.</p>
         )}
 
+        <h3>Daily battle</h3>
+        <p className="quiet">
+          {daily.fought === 0
+            ? "One battle a day, the same for everybody. Find it at the top of the menu."
+            : `${liveStreak(daily)} ${liveStreak(daily) === 1 ? "day" : "days"} running · best ${daily.bestStreak} · ${daily.won} won of ${daily.fought}`}
+        </p>
+        <label className="name-field">
+          <span>Name on the standings</span>
+          <input
+            type="text"
+            value={name}
+            maxLength={16}
+            placeholder="Commander"
+            autoComplete="off"
+            onChange={(event) => {
+              const value = cleanName(event.target.value);
+              setName(value);
+              setCommanderName(value);
+            }}
+          />
+        </label>
+
+        <h3>Titles</h3>
+        <p className="quiet">Shown beside your name on the daily standings.</p>
+        <div className="reward-grid" role="radiogroup" aria-label="Title">
+          {REWARDS.filter((reward) => reward.kind === "title").map(rewardButton)}
+        </div>
+
+        <h3>Token rings</h3>
+        <p className="quiet">Drawn round your own troops on the map. Only you see it for now.</p>
+        <div className="reward-grid" role="radiogroup" aria-label="Token ring">
+          {REWARDS.filter((reward) => reward.kind === "ring").map(rewardButton)}
+        </div>
+
         <h3>The Winter War</h3>
         <p className="quiet">
           {cleared} of {CAMPAIGN.length} battles won · {medals.gold} gold, {medals.silver} silver, {medals.bronze} bronze
@@ -143,6 +235,22 @@ export function ProfileSheet(props: { readonly open: boolean; readonly onClose: 
             ))}
           </ul>
         )}
+
+        <h3>Helping improve Frost</h3>
+        <label className="switch-row">
+          <input
+            type="checkbox"
+            checked={sharing}
+            onChange={(event) => {
+              setSharing(event.target.checked);
+              setJournalOn(event.target.checked);
+            }}
+          />
+          <span>
+            Send anonymous match notes: which kind of game was started, whether it was won, and the round it was left on.
+            Nothing that identifies you or this device goes with them.
+          </span>
+        </label>
       </div>
     </Sheet>
   );

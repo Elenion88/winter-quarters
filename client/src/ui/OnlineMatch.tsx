@@ -1,4 +1,4 @@
-import { playerHoldsCommandArsenal, tacticalOrderCap, type MapPing, type PlayerId } from "@winter-quarters/core-sim";
+import { orderCapFor, type MapPing, type PlayerId } from "@winter-quarters/core-sim";
 import { useEffect, useMemo, useState } from "react";
 import { recordMatch } from "../game/profile";
 import { draftBlocker, emptyDraft, toPayload, type OrderDraft } from "../game/orderDraft";
@@ -14,6 +14,7 @@ import {
   type OnlineSnapshot,
   type TableModel,
 } from "../net/onlineTable";
+import { useMatchJournal, type JournalMatch } from "../net/journal";
 import { pushState } from "../net/push";
 import { presentTable } from "../net/tableState";
 import { FACTION_THEMES } from "../theme/factions";
@@ -58,7 +59,7 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly table: Table
               ? "sealed"
               : "planning";
 
-  const orderCap = tacticalOrderCap(playerHoldsCommandArsenal(presented.state, presented.map, you));
+  const orderCap = orderCapFor(presented.state, presented.map, you);
 
   const publicPings = useMemo((): readonly MapPing[] => {
     return view.publicPings.map((ping) => ({ kind: ping.kind, territoryId: ping.territoryId }));
@@ -129,6 +130,14 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly table: Table
       ratingChange: change ? change.after - change.before : undefined,
     });
   }, [decided]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Live tables are journalled; a Friends table is opened and closed for days, so "left" means little there.
+  const journalMatch = useMemo(
+    (): JournalMatch | null =>
+      friends ? null : { mode: "quick", map: view.mapId, commanders: view.seats.length },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  useMatchJournal(journalMatch, view.roundNumber, decided ? { won: view.winnerId === you } : null);
 
   const honours = change ? (
     <p className={change.after >= change.before ? "honour up" : "honour down"}>

@@ -26,6 +26,8 @@ import {
 import { AuthoritativeMatch, sendJson, type MatchSeat, type MatchSnapshot, type NoticeKind } from "./match.js";
 import { createPushService, parseSubscription, type PushService, type PushSubscription } from "./push.js";
 import { RatingBook, isPlayerKey, playerRef } from "./ratings.js";
+import { DailyBoard, cleanName, dayOf, isDay } from "./daily.js";
+import { Journal } from "./journal.js";
 import type { ClientMessage, ServerMessage } from "./protocol.js";
 import { resolveClientDist, serveClient } from "./static.js";
 
@@ -141,6 +143,8 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
   });
 
   const ratings = new RatingBook(options.dataDir ? joinPath(options.dataDir, "ratings.json") : null);
+  const daily = new DailyBoard(options.dataDir ? joinPath(options.dataDir, "daily.json") : null);
+  const journal = new Journal(options.dataDir ? joinPath(options.dataDir, "journal.jsonl") : null);
   const push: PushService | null =
     options.push !== undefined
       ? options.push
@@ -341,6 +345,36 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
         const key = isRecord(body) ? body["key"] : null;
         if (!isPlayerKey(key)) return json(res, 400, { error: "key is required" });
         return json(res, 200, ratings.get(playerRef(key)));
+      }
+      if (req.method === "POST" && url.pathname === "/log") {
+        const body = await readJson(req);
+        const lines = isRecord(body) && Array.isArray(body["lines"]) ? body["lines"] : [];
+        return json(res, 200, { kept: journal.write(lines) });
+      }
+      if (req.method === "POST" && url.pathname === "/daily") {
+        // One route for reading the board and for entering a result, so a key never rides in a URL.
+        const body = await readJson(req);
+        const input = isRecord(body) ? body : {};
+        const day = isDay(input["day"]) ? input["day"] : dayOf(Date.now());
+        const ref = isPlayerKey(input["key"]) ? playerRef(input["key"]) : null;
+        let kept = false;
+        const result = isRecord(input["result"]) ? input["result"] : null;
+        if (result && ref && daily.accepts(day, Date.now())) {
+          const rounds = result["rounds"];
+          const land = result["land"];
+          if (typeof rounds === "number" && Number.isInteger(rounds) && rounds >= 1 && rounds <= 40 &&
+              typeof land === "number" && Number.isInteger(land) && land >= 0 && land <= 200) {
+            kept = daily.submit(day, ref, {
+              name: cleanName(result["name"], "Commander"),
+              title: cleanName(result["title"], ""),
+              won: result["won"] === true,
+              rounds,
+              land,
+              at: Date.now(),
+            });
+          }
+        }
+        return json(res, 200, { day, kept, ...daily.board(day, ref) });
       }
       const roomMatch = url.pathname.match(/^\/rooms\/([A-Za-z0-9]{4})$/);
       if (req.method === "GET" && roomMatch) {

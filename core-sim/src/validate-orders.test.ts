@@ -40,8 +40,9 @@ describe("validateOrders", () => {
       expect(validateOrders(state, map, ordersMarching(3)).ok).toBe(true);
     });
 
-    it("cannot send the new militia", () => {
-      const result = validateOrders(state, map, ordersMarching(4));
+    it("may send the new militia too, as long as one troop stays", () => {
+      expect(validateOrders(state, map, ordersMarching(3 + income)).ok).toBe(true);
+      const result = validateOrders(state, map, ordersMarching(4 + income));
       expect(result.ok).toBe(false);
       expect(result.issues.some((issue) => issue.message.includes("garrison"))).toBe(true);
     });

@@ -1,3 +1,4 @@
+import { orderCapFor } from "../doctrine.js";
 import { createMulberry32, nextInt, nextIntInclusive, pickOne } from "../prng.js";
 import type { Mulberry32 } from "../prng.js";
 import { asPlayerId } from "../ids.js";
@@ -148,7 +149,7 @@ function buildPlayerOrders(
   const income = reinforcementIncome(state, map, playerId);
   const reinforcements = distributeReinforcements(owned, income, rng);
 
-  const cap = tacticalOrderCap(playerHoldsCommandArsenal(state, map, playerId));
+  const cap = orderCapFor(state, map, playerId);
   const tacticalBudget = nextIntInclusive(rng, 0, cap);
   const available = [...owned]
     .sort((a, b) =>

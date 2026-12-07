@@ -181,7 +181,7 @@ function MilitiaPane(props: PlanningDockProps) {
         {left > 0 ? (
           <>
             <strong>{left} militia to place.</strong> Tap your territories on the map (at most {REINFORCE_TARGET_CAP}).
-            New militia stay put this round; the troops already there can still march.
+            New militia can march this same round.
           </>
         ) : (
           <>

@@ -243,3 +243,6 @@ export type { MatchRecap, RecapBattle, RecapBattleSide, RecapPlayer, TurningPoin
 
 export { EMOTES, isEmote } from "./emotes.js";
 export type { Emote } from "./emotes.js";
+
+export { DOCTRINES, PLAIN_DOCTRINE, RULES, doctrineOf, doctrineOfFaction, doctrineText, orderCapFor } from "./doctrine.js";
+export type { Doctrine } from "./doctrine.js";

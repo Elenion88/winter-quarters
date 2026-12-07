@@ -94,7 +94,7 @@ To keep turns light, fast, and effortless on a 6-inch phone screen, every player
 
 Players receive new troops based on territories held ($\lfloor \text{Territories} / 3 \rfloor$, minimum 3) plus any held Region/Landmark bonuses.
 
-Anti-Teleportation Rule: Reinforcements can be split across at most 2 owned territories per round, and newly placed militia cannot march on the turn they arrive. The garrison already standing in a reinforced territory may still march (validated against the pre-reinforcement count), so a commander reduced to one or two territories is never frozen in place. (Revised Dec 2026: previously a reinforced territory could not march at all, which left one-territory players unable to ever attack.)
+Anti-Teleportation Rule: Reinforcements can be split across at most 2 owned territories per round, and militia may march on the turn they arrive, as long as one troop stays behind as the garrison. (Revised Dec 2026, twice: first a reinforced territory could not march at all; then only its standing garrison could; now the militia may go too. The last change was chosen from simulated games because it brings first contact forward and shortens wars without tilting the seats: see "Armies, daily battle and things to earn" below.)
 
 2. Tactical Orders (Maximum 3 Orders Total per Round):
 
@@ -396,3 +396,69 @@ Two columns that meet on a bridge no longer both take the river penalty; it canc
 - **Loading and access.** The retired maps no longer ship to the browser and the match
   screen loads as its own file, so the first load is about half what it was. A menu switch
   gives every army its own token shape for players who cannot rely on colour.
+
+## Armies, daily battle and things to earn (Dec 2026)
+
+Every number in this section comes from AI-against-AI games run by the scripts in
+`core-sim/scripts/`; rerun them after any rules change.
+
+- **Army doctrines.** Each of the six armies has one passive trait (`core-sim/src/doctrine.ts`).
+  There are no once-a-war powers: a trait is always on, and combat, income, order validation,
+  the forecast and the AI all read it from the same table.
+
+  | Army | Trait | Effect |
+  | --- | --- | --- |
+  | Continental Navy | Marines | Attacks over a bridge, frozen river or sea lane are 25% stronger, with no bridge penalty |
+  | Crimson | Volley Fire | Half losses when attacking at 1.3× the defence instead of 2× |
+  | Hessians | Drilled Lines | Digging in adds 45% to defence instead of 25% |
+  | Bourbon | Royal Purse | Raises militia as if holding one more territory |
+  | Frontier | Rangers | One more order a round |
+  | Burgundy Guard | Shock Columns | Attacks are 18% stronger |
+
+  Measured with `faction-balance.ts` at Captain level, every pair of armies in both seats:
+  two players, 1,800 games: Navy 49%, Crimson 53%, Hessians 50%, Bourbon 48%, Frontier 52%,
+  Guard 48% (even is 50%). Four players, 480 games: 22% to 27% (even is 25%). Three players,
+  720 games: 28% to 37% (even is 33%). Against an army with no trait each one wins 54% to 56%
+  (`trait-strength.ts`), so a trait matters without deciding the war. Single maps swing more
+  than the average: up to about 13 points for one army on one map. Traits tried and dropped:
+  a higher militia floor (won 68%), siege against works and woodcraft (both too weak to feel).
+  The AI ladder still holds with traits on: General beats Captain 80%, Captain beats Recruit 99%.
+- **Militia march the round they arrive** (`RULES.militiaMarch`). Chosen with
+  `opening-balance.ts`, 288 games a variant, traits off:
+
+  | Variant | First contact (round) | War length (rounds) | Second seat wins | Stronger AI wins |
+  | --- | --- | --- | --- | --- |
+  | As it was | 4.2 | 14.2 | 45% | 72% |
+  | **Militia may march** | **3.6** | **11.9** | **47%** | **78%** |
+  | 8 troops to start | 4.1 | 12.9 | 46% | 69% |
+  | 4 troops to start | 4.6 | 13.8 | 42% | 73% |
+  | Militia floor of 4 | 4.1 | 14.9 | 50% | 80% |
+  | Militia floor of 5 | 4.2 | 16.5 | 46% | 81% |
+  | March + floor of 4 | 3.5 | 13.6 | 51% | 83% |
+  | March + 8 to start | 3.6 | 12.3 | 43% | 70% |
+
+  Only the first change was adopted: it is the one that makes the opening faster and the war
+  shorter while keeping the seats close and rewarding the better player more.
+- **Campaign medals** were re-measured under these rules with `campaign-targets.ts` (a General
+  in the player's seat, as every army in turn): gold is the round count it beats about one win
+  in four, silver about two in three.
+- **Daily battle** (`client/src/game/daily.ts`, `server/src/daily.ts`). The UTC date picks the
+  map, the table size (2 to 4), the rivals' level, fog, the weather seed and the army everyone
+  commands. A device's first attempt of the day counts, and starting it spends it; later games
+  are practice. The result (won, rounds, territories held) goes to `POST /daily`, which keeps
+  the first result per hashed device key per day and returns the standings: winners by fewest
+  rounds, then the defeated by land held. Results are reported by the page and taken on trust,
+  so the board is for bragging, not prizes. The streak counts days in a row with the counted
+  battle fought to the end, win or lose.
+- **Things to earn** (`client/src/game/rewards.ts`). Thirteen titles and seven token rings,
+  unlocked by campaign battles, gold medals, wins, win streaks, daily streaks and online
+  rating. The title shows beside the commander's name on the daily standings; the ring is
+  drawn round the player's own tokens and, for now, only that player sees it. The name on
+  the standings is chosen in the record sheet.
+- **Match journal** (`client/src/net/journal.ts`, `server/src/journal.ts`). Each solo, shared
+  or live match sends `start`, then `end` (won or lost, round, medal) or `quit` (the round it
+  was left on) to `POST /log`, with the kind of game, map, battle, AI level and army, and a
+  random id made up for that one match. No device key, name or rating is sent. Lines are
+  appended to `DATA_DIR/journal.jsonl` (capped at 20 MB); `npm run journal -w server` prints
+  where games are abandoned, by mode and round. There is a switch in the record sheet to turn
+  it off. Friends tables are not journalled: they are opened and closed for days.

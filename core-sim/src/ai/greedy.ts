@@ -1,3 +1,4 @@
+import { orderCapFor, RULES } from "../doctrine.js";
 import { previewMarchAttack } from "../resolve-round.js";
 import type { PlayerId, TerritoryId } from "../ids.js";
 import type { MapGraph } from "../map-graph.js";
@@ -92,10 +93,13 @@ export function greedyOrders(input: GreedyOrdersInput): TurnOrderPayload {
     state,
   });
 
-  const cap = tacticalOrderCap(playerHoldsCommandArsenal(state, map, playerId));
+  const cap = orderCapFor(state, map, playerId);
   const conquestNeed = Math.ceil(map.territories.length * CONQUEST_THRESHOLD_RATIO);
   const expansionPressure = Math.max(0, conquestNeed - owned.length);
   const candidates = collectTacticalCandidates({
+    militia: RULES.militiaMarch
+      ? new Map(reinforcements.map((entry) => [entry.territoryId as string, entry.troopCount]))
+      : new Map(),
     owned,
     weights,
     tiles,
@@ -223,6 +227,8 @@ function pickReinforcements(input: {
 }
 
 function collectTacticalCandidates(input: {
+  /** Militia that may march with the garrison this round (empty when the rules keep them home). */
+  readonly militia: ReadonlyMap<string, number>;
   readonly owned: MatchState["territories"];
   readonly weights: PersonalityWeights;
   readonly tiles: Map<string, MatchState["territories"][number]>;
@@ -261,10 +267,8 @@ function collectTacticalCandidates(input: {
       });
     }
 
-    // New militia stay put; only the garrison already here can march.
-    if (tile.troopCount <= ORDER_CAPS.minGarrison) continue;
-
-    const maxSend = tile.troopCount - ORDER_CAPS.minGarrison;
+    const maxSend = tile.troopCount + (input.militia.get(tile.territoryId) ?? 0) - ORDER_CAPS.minGarrison;
+    if (maxSend < 1) continue;
     for (const toId of input.adjacency.get(tile.territoryId) ?? []) {
       const dest = input.tiles.get(toId);
       if (dest === undefined) continue;

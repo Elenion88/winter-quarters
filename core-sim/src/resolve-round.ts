@@ -13,6 +13,7 @@ import type { PlayerId, TerritoryId } from "./ids.js";
 import type { MapGraph } from "./map-graph.js";
 import { findBorder } from "./map-graph.js";
 import type { MatchState, TerritoryState } from "./match-state.js";
+import { doctrineOf } from "./doctrine.js";
 import { evaluateMarchPassability } from "./passability.js";
 import type { SchemaIssue } from "./schema.js";
 import type { TurnOrderPayload } from "./turn-order.js";
@@ -37,6 +38,7 @@ interface PendingMarch {
   troops: number;
   riverCrossing: boolean;
   denseWoods: boolean;
+  overWater: boolean;
 }
 
 interface MutableTerritory {
@@ -124,6 +126,7 @@ export function resolveRound(input: ResolutionInput): ResolutionResult {
         troops: order.troopCount,
         riverCrossing: pass.riverCrossing,
         denseWoods: pass.denseWoods,
+        overWater: pass.overWater === true,
       });
     }
   }
@@ -165,7 +168,13 @@ export function resolveRound(input: ResolutionInput): ResolutionResult {
             ? { a: march, b: reverse }
             : { a: reverse, b: march };
 
-    const clash = resolveBorderClash(ordered.a.troops, ordered.b.troops, riverCrossing === true);
+    const clash = resolveBorderClash(
+      ordered.a.troops,
+      ordered.b.troops,
+      riverCrossing === true,
+      doctrineOf(input.state, ordered.a.playerId),
+      doctrineOf(input.state, ordered.b.playerId),
+    );
     events.push({
       type: "EVENT_BORDER_CLASH",
       territoryA: ordered.a.fromId,
@@ -229,11 +238,11 @@ export function resolveRound(input: ResolutionInput): ResolutionResult {
     const attackers = (byTarget.get(targetId) ?? []).sort(compareMarch);
     const dest = tiles.get(targetId);
     if (dest === undefined || attackers.length === 0) continue;
-    resolveBattle(input.map, tiles, targetId as TerritoryId, dest, attackers, events);
+    resolveBattle(input.map, input.state, tiles, targetId as TerritoryId, dest, attackers, events);
   }
 
   // Blizzard / Long Winter attrition on un-entrenched stacks of 4+.
-  applyWeatherAttrition(tiles, input.state.activeHazards);
+  applyWeatherAttrition(tiles, input.state.activeHazards, input.state);
 
   for (const tile of tiles.values()) {
     if (tile.troopCount < 1) tile.troopCount = 1;
@@ -304,22 +313,27 @@ export function previewMarchAttack(input: {
   const dest = input.state.territories.find((territory) => territory.territoryId === input.toId);
   if (dest === undefined) return { ok: false, reason: "unknown territory" };
   const node = input.map.territories.find((territory) => territory.id === input.toId);
+  const origin = input.state.territories.find((territory) => territory.territoryId === input.fromId);
   return previewCasualties(
     {
       troops: input.attackerTroops,
       riverCrossing: pass.riverCrossing,
       denseWoods: pass.denseWoods,
+      overWater: pass.overWater === true,
+      doctrine: doctrineOf(input.state, origin?.ownerId ?? null),
     },
     {
       troops: dest.troopCount,
       entrenched: dest.isEntrenched,
       starFort: node?.landmark === "star_fort",
+      doctrine: doctrineOf(input.state, dest.ownerId),
     },
   );
 }
 
 function resolveBattle(
   map: MapGraph,
+  state: MatchState,
   tiles: Map<string, MutableTerritory>,
   targetId: TerritoryId,
   dest: MutableTerritory,
@@ -340,8 +354,11 @@ function resolveBattle(
     const troops = marches.reduce((sum, march) => sum + march.troops, 0);
     const riverCrossing = marches.some((march) => march.riverCrossing);
     const denseWoods = marches.some((march) => march.denseWoods);
-    const atk = attackerPower(troops, riverCrossing, denseWoods);
+    const doctrine = doctrineOf(state, playerId);
+    const overWater = marches.some((march) => march.overWater);
+    const atk = attackerPower(troops, riverCrossing, denseWoods, doctrine, overWater);
     return {
+      doctrine,
       playerId: playerId as PlayerId,
       origins: marches.map((march) => ({ fromId: march.fromId, troops: march.troops })),
       troopsIn: troops,
@@ -350,11 +367,9 @@ function resolveBattle(
     };
   });
 
-  const defPower = defenderPower(
-    dest.troopCount,
-    dest.isEntrenched,
-    node?.landmark === "star_fort",
-  );
+  const defenderDoctrine = doctrineOf(state, dest.ownerId);
+  const starFort = node?.landmark === "star_fort";
+  const defPower = defenderPower(dest.troopCount, dest.isEntrenched, starFort, defenderDoctrine);
   const attackerPowerSum = attackSides.reduce((sum, side) => sum + side.power, 0);
 
   // Attackers fight the garrison, not each other. Defender takes the combined assault.
@@ -368,8 +383,11 @@ function resolveBattle(
   };
   const attackerResults: CombatSideResult[] = attackSides.map((side) => {
     // Attackers each face the garrison alone, so overwhelming force is judged against it.
-    const overwhelming = isOverwhelming(side.power, defPower);
-    const combatLosses = Math.min(side.troopsAfterAttrition, assaultLosses(roundNearest(defPower), side.power, defPower));
+    // A siege train sees less of the works than the other columns do.
+    const facing = defenderPower(dest.troopCount, dest.isEntrenched, starFort, defenderDoctrine, side.doctrine.siege);
+    const ratio = side.doctrine.overwhelmRatio;
+    const overwhelming = isOverwhelming(side.power, facing, ratio);
+    const combatLosses = Math.min(side.troopsAfterAttrition, assaultLosses(roundNearest(facing), side.power, facing, ratio));
     const attritionLoss = side.troopsIn - side.troopsAfterAttrition;
     return {
       troopsIn: side.troopsIn,
@@ -570,6 +588,7 @@ function bounceHome(
 function applyWeatherAttrition(
   tiles: Map<string, MutableTerritory>,
   hazards: MatchState["activeHazards"],
+  state: MatchState,
 ): void {
   const sealed = new Set<string>();
   for (const hazard of hazards) {
@@ -580,6 +599,7 @@ function applyWeatherAttrition(
   for (const tile of tiles.values()) {
     if (!sealed.has(tile.territoryId)) continue;
     if (tile.isEntrenched) continue;
+    if (doctrineOf(state, tile.ownerId).pathfinder) continue;
     if (tile.troopCount >= 4) tile.troopCount -= 1;
     if (tile.troopCount < 1) tile.troopCount = 1;
   }

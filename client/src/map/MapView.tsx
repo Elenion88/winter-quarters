@@ -18,6 +18,7 @@ import {
   territoryInfo,
   type FogBand,
 } from "../game/describe";
+import { chosenRing, currentStanding, ringStyle } from "../game/rewards";
 import { FACTION_THEMES } from "../theme/factions";
 import { Icon } from "../ui/icons";
 import {
@@ -164,6 +165,12 @@ export function MapView(props: MapViewProps) {
 
   const geom = useMemo(() => buildTerritoryIndex(map, turn), [map, turn]);
   const frame = useMemo(() => mapFrame(map, turn), [map, turn]);
+  // The ring the player has earned and chosen, read once when the match opens.
+  const ringChoice = useMemo(() => ringStyle(chosenRing(currentStanding())), []);
+  const ring = useMemo(
+    () => (ringChoice && props.you ? { ownerId: props.you, style: ringChoice } : null),
+    [ringChoice, props.you],
+  );
 
   /** Closest two troop tokens ever sit, in map units: the ceiling on how big a token may be. */
   const spacing = useMemo(() => {
@@ -503,6 +510,7 @@ export function MapView(props: MapViewProps) {
               u={u}
               effects={props.effects}
               shapes={props.shapes}
+              ring={ring}
             />
           </g>
         )}

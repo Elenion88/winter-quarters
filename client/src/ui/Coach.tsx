@@ -84,7 +84,7 @@ function cardFor(props: CoachProps): { card: Card; lesson: number } | null {
         card: {
           icon: "march",
           title: "Order a march",
-          body: "Tap one of your territories that has 2 or more troops. The militia you just placed stay put this round; the troops already there can move.",
+          body: "Tap one of your territories that has 2 or more troops. The militia you just placed can march with the rest.",
           doIt: true,
         },
       };

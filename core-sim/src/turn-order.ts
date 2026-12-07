@@ -61,6 +61,8 @@ export interface TurnOrderSchemaContext {
   readonly map: MapGraph;
   readonly playerIds: readonly PlayerId[];
   readonly holdsCommandArsenal: boolean;
+  /** Orders the commander's army allows beyond the usual limit. */
+  readonly extraOrders?: number;
 }
 
 const PAYLOAD_KEYS = ["playerId", "roundNumber", "reinforcements", "tacticalOrders", "mapPings"] as const;
@@ -150,7 +152,7 @@ function parseTacticalOrders(
 ): readonly TacticalOrder[] | undefined {
   const items = readArray(value, "$.tacticalOrders", ctx);
   if (items === undefined) return undefined;
-  const cap = tacticalOrderCap(context.holdsCommandArsenal);
+  const cap = tacticalOrderCap(context.holdsCommandArsenal) + (context.extraOrders ?? 0);
   if (items.length > cap) {
     fail(ctx, "$.tacticalOrders", `at most ${cap} tactical orders`);
   }

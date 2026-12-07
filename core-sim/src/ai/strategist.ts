@@ -1,4 +1,5 @@
 import { previewCasualties } from "../combat.js";
+import { doctrineOf, orderCapFor, RULES } from "../doctrine.js";
 import type { Hazard } from "../hazards.js";
 import type { PlayerId, TerritoryId } from "../ids.js";
 import type { BorderType, MapGraph } from "../map-graph.js";
@@ -385,7 +386,8 @@ function incomeOf(board: Board, state: MatchState, playerId: PlayerId): number {
     owned.add(tile.territoryId);
     if (board.landmark.get(tile.territoryId) === "harbor_port") harbors += 1;
   }
-  let income = Math.max(3, Math.floor(territories / 3)) + harbors;
+  const doctrine = doctrineOf(state, playerId);
+  let income = Math.max(doctrine.incomeFloor, Math.floor((territories + doctrine.incomeLand) / 3)) + harbors;
   for (const region of board.regions) {
     if (region.tiles.length > 0 && region.tiles.every((id) => owned.has(id))) income += region.bonus;
   }
@@ -458,8 +460,8 @@ function listOrders(board: Board, state: MatchState, me: PlayerId): TacticalOrde
         const starFort = board.landmark.get(link.to) === "star_fort";
         for (let send = 1; send <= most; send += 1) {
           const preview = previewCasualties(
-            { troops: send, riverCrossing, denseWoods },
-            { troops: dest.troopCount, entrenched: false, starFort },
+            { troops: send, riverCrossing, denseWoods, overWater: link.type !== "land", doctrine: doctrineOf(state, me) },
+            { troops: dest.troopCount, entrenched: false, starFort, doctrine: doctrineOf(state, dest.ownerId) },
           );
           if (preview.outcome !== "attacker_wins") continue;
           sizes.add(send);
@@ -645,6 +647,33 @@ function improve(
   return { plan, score };
 }
 
+/**
+ * When militia may march the round they arrive, a march out of a reinforced territory can
+ * take them along. Try each such march with all of the new troops, then with half, and keep
+ * whatever plays out better. A column too big for its crossing is illegal and scores last.
+ */
+function commitMilitia(search: Search, found: { plan: Plan; score: number }): { plan: Plan; score: number } {
+  let { plan, score } = found;
+  for (let slot = 0; slot < plan.slots.length; slot += 1) {
+    const order = plan.slots[slot];
+    if (!order || order.type !== "march") continue;
+    const militia = plan.reinforcements.find((entry) => entry.territoryId === order.fromId)?.troopCount ?? 0;
+    if (militia < 1) continue;
+    for (const extra of new Set([militia, Math.ceil(militia / 2)])) {
+      const slots = plan.slots.slice();
+      slots[slot] = { ...order, troopCount: order.troopCount + extra };
+      const trial: Plan = { reinforcements: plan.reinforcements, slots };
+      const value = judge(search, trial);
+      if (value > score) {
+        plan = trial;
+        score = value;
+        break;
+      }
+    }
+  }
+  return { plan, score };
+}
+
 const PERSONALITY_LEAN: Record<AiPersonality, { caution: number; danger: number; reach: number }> = {
   cautious_entrencer: { caution: 0.15, danger: 1.25, reach: 0.85 },
   aggressive_raider: { caution: -0.1, danger: 0.8, reach: 1.3 },
@@ -693,7 +722,7 @@ function search(
     readonly seeds: readonly AiPersonality[];
   },
 ): TurnOrderPayload {
-  const cap = tacticalOrderCap(holdsArsenal(board, state, me));
+  const cap = orderCapFor(state, board.map, me);
   const income = incomeOf(board, state, me);
   const context: Search = {
     board,
@@ -718,7 +747,8 @@ function search(
 
   let best = scored[0]!;
   for (const start of scored.slice(0, Math.max(1, input.settings.starts))) {
-    const finished = improve(context, start.plan, start.score, orders, reinforcements);
+    const improved = improve(context, start.plan, start.score, orders, reinforcements);
+    const finished = RULES.militiaMarch ? commitMilitia(context, improved) : improved;
     if (finished.score > best.score) best = finished;
   }
   return toPayload(state, me, best.plan);
