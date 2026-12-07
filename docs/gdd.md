@@ -360,9 +360,13 @@ Two columns that meet on a bridge no longer both take the river penalty; it canc
 
 ## Feel, campaign and staying power revision (Dec 2026)
 
-- **Score and wind.** `client/src/game/music.ts` synthesises the music in the browser: one
-  D minor progression played by layers (strings, bass, a plucked melody, and for the replay a
-  fife, a field drum and low strings). A mood (`menu`, `planning`, `replay`, `victory`,
+- **Score and wind.** `client/src/game/music.ts` synthesises the music in the browser as a
+  run of songs. Each song is written from the date and its place in that day's running order
+  (saved under `frost-song`), so a day never repeats one: it gets its own key, mode, metre,
+  tempo, progressions, themes and lead instrument (harp, flute, music box or cello) and runs
+  about five minutes, with a few seconds of wind before the next. Every song is played by the
+  same layers (strings, bass, lead, harp figure, and for the replay a fife, a field drum and
+  low strings). A mood (`menu`, `planning`, `replay`, `victory`,
   `defeat`) only changes the mix, so the replay tightens the same piece. A wind bed rises with
   the weather on the board. Sound and music have separate switches in the match menu.
 - **The living board.** Open rivers flow, a Deep Freeze turns them to ice as it arrives,

@@ -2,10 +2,14 @@
  * The score and the weather bed. Everything here is synthesised in the browser, so there
  * are no tracks to license or download.
  *
- * The score is one slow progression in D minor played by layers: strings, a bass, a plucked
- * melody, and for the replay a fife, a field drum and low strings marking time. A mood sets
- * how loud each layer is, so moving from planning into the replay tightens the same music
- * instead of cutting to another piece.
+ * The score is a run of songs, each written on the spot from the date and how many songs
+ * have already played today, so no two in a day are the same piece. A song has its own key,
+ * mode, metre, tempo, chord progressions, themes and lead instrument, and runs for about
+ * five minutes: an introduction, a theme, a second theme, a quiet middle and a return.
+ *
+ * Every song is played by the same layers. A mood sets how loud each layer is, so moving
+ * from planning into the replay tightens the music (fife, field drum, low strings) instead
+ * of cutting to another piece.
  *
  * The wind is a separate bed that rises with the weather on the board. It follows the
  * sound switch; the score has its own switch, saved under `frost-music`.
@@ -16,89 +20,274 @@ import { audioBus, isMuted } from "./feedback";
 export type Mood = "menu" | "planning" | "replay" | "victory" | "defeat";
 
 const MUSIC_KEY = "frost-music";
+const SONG_KEY = "frost-song";
 const MUSIC_LEVEL = 0.42;
-const BPM = 72;
-const BEAT = 60 / BPM;
-const BAR = BEAT * 4;
+/** Seconds of wind alone between two songs. */
+const SONG_GAP = 8;
 
-type Layer = "pad" | "bass" | "pluck" | "fife" | "drum" | "low";
-const LAYERS: readonly Layer[] = ["pad", "bass", "pluck", "fife", "drum", "low"];
+type Layer = "pad" | "bass" | "lead" | "arp" | "fife" | "drum" | "low";
+const LAYERS: readonly Layer[] = ["pad", "bass", "lead", "arp", "fife", "drum", "low"];
 
 const MIX: Record<Mood, Record<Layer, number>> = {
-  menu: { pad: 0.9, bass: 0.6, pluck: 0.8, fife: 0, drum: 0, low: 0 },
-  planning: { pad: 0.75, bass: 0.7, pluck: 1, fife: 0, drum: 0, low: 0 },
-  replay: { pad: 1, bass: 1, pluck: 0.2, fife: 0.9, drum: 1, low: 1 },
-  victory: { pad: 1, bass: 0.8, pluck: 0.9, fife: 0.5, drum: 0, low: 0 },
-  defeat: { pad: 0.7, bass: 0.5, pluck: 0.25, fife: 0, drum: 0, low: 0 },
+  menu: { pad: 0.9, bass: 0.6, lead: 0.8, arp: 0.6, fife: 0, drum: 0, low: 0 },
+  planning: { pad: 0.75, bass: 0.7, lead: 1, arp: 0.8, fife: 0, drum: 0, low: 0 },
+  replay: { pad: 1, bass: 1, lead: 0.2, arp: 0.3, fife: 0.9, drum: 1, low: 1 },
+  victory: { pad: 1, bass: 0.8, lead: 0.9, arp: 0.8, fife: 0.5, drum: 0, low: 0 },
+  defeat: { pad: 0.7, bass: 0.5, lead: 0.25, arp: 0.2, fife: 0, drum: 0, low: 0 },
 };
 
-interface Chord {
-  /** MIDI note of the root, in the octave below middle C. */
-  readonly root: number;
-  readonly minor: boolean;
-  /** The dominant borrows C sharp from the harmonic minor. */
-  readonly raised?: boolean;
-}
-
-const Dm: Chord = { root: 50, minor: true };
-const Bb: Chord = { root: 46, minor: false };
-const F: Chord = { root: 53, minor: false };
-const C: Chord = { root: 48, minor: false };
-const Gm: Chord = { root: 43, minor: true };
-const A: Chord = { root: 45, minor: false, raised: true };
-
-/** Two eight-bar sentences; the second opens in the relative major before coming home. */
-const PROGRESSION: readonly Chord[] = [Dm, Bb, F, C, Dm, Gm, Bb, A, F, C, Gm, Dm, Bb, F, Gm, A];
-
 const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
-const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)]!;
 
-/** D natural minor from D3 up, as MIDI notes. */
-function scale(raised: boolean): number[] {
-  const pcs = [2, 4, 5, 7, 9, 10, raised ? 1 : 0];
-  const notes: number[] = [];
-  for (let midi = 50; midi <= 88; midi += 1) {
-    if (pcs.includes(midi % 12)) notes.push(midi);
-  }
-  return notes;
+// --- Composition -----------------------------------------------------------------
+
+type Voice = "pluck" | "bells" | "flute" | "cello";
+const VOICES: readonly Voice[] = ["pluck", "flute", "bells", "cello"];
+
+interface Chord {
+  /** MIDI note of the root, G2 to F sharp 3. */
+  readonly root: number;
+  /** Semitones from the root to the third: 3 or 4. */
+  readonly third: number;
+  /** Pitch classes the melody may use over this chord. */
+  readonly scale: readonly number[];
 }
 
 interface MotifNote {
-  /** Eighth-note slot in the bar, 0 to 7. */
+  /** Eighth-note slot in the bar. */
   readonly slot: number;
   /** Scale steps above the chord root. */
   readonly step: number;
 }
 
-const RHYTHMS: readonly (readonly number[])[] = [
-  [0, 3, 6],
-  [0, 2, 6],
-  [2, 4, 7],
-  [0, 4],
-  [4, 6, 7],
-  [0, 3, 4, 6],
-  [0],
-  [1, 2, 4],
+interface Bar {
+  readonly chord: Chord;
+  readonly notes: readonly MotifNote[];
+  /** The last bar of a sentence: one long note. */
+  readonly closing: boolean;
+  readonly voice: Voice | null;
+  /** A second voice a third above the melody. */
+  readonly harmony: boolean;
+  /** Harp figure under the melody: none, quarters or eighths. */
+  readonly arp: 0 | 1 | 2;
+}
+
+export interface Song {
+  /** Seconds per beat. */
+  readonly beat: number;
+  readonly beats: 3 | 4;
+  /** Pitch class of the home note. */
+  readonly tonic: number;
+  readonly bars: readonly Bar[];
+  readonly bassPulse: boolean;
+  readonly arpPattern: readonly number[];
+  /** Field-drum levels, one per sixteenth of a bar. */
+  readonly cadence: readonly number[];
+  /** How open the string filter is: below 1 is darker. */
+  readonly brightness: number;
+  readonly seconds: number;
+  /** For the level check: what was chosen. */
+  readonly label: string;
+}
+
+/** Degree 14 is the dominant with its third raised, as minor keys borrow it. */
+const RAISED = 14;
+
+interface Mode {
+  readonly name: string;
+  readonly steps: readonly number[];
+  /** Four-bar cells that start at home, start elsewhere, and come to rest. */
+  readonly home: readonly (readonly number[])[];
+  readonly away: readonly (readonly number[])[];
+  readonly close: readonly (readonly number[])[];
+  /** The two chords before the last tonic. */
+  readonly ending: readonly [number, number];
+}
+
+const AEOLIAN: Mode = {
+  name: "minor",
+  steps: [0, 2, 3, 5, 7, 8, 10],
+  home: [[0, 5, 2, 6], [0, 3, 6, 2], [0, 6, 5, 6], [0, 0, 5, 6], [0, 2, 3, 0]],
+  away: [[2, 6, 3, 0], [5, 2, 6, 0], [3, 0, 5, 2], [5, 6, 2, 2], [2, 3, 5, 6]],
+  close: [[0, 3, 5, RAISED], [5, 3, 0, RAISED], [5, 6, 0, 0], [3, 6, 0, RAISED], [3, 5, RAISED, 0]],
+  ending: [5, RAISED],
+};
+const DORIAN: Mode = {
+  name: "dorian",
+  steps: [0, 2, 3, 5, 7, 9, 10],
+  home: [[0, 3, 0, 6], [0, 6, 3, 0], [0, 2, 3, 0], [0, 0, 6, 3]],
+  away: [[3, 0, 6, 0], [2, 6, 3, 3], [6, 3, 0, 0], [3, 6, 2, 3]],
+  close: [[0, 3, 6, 0], [2, 3, 4, 0], [6, 3, 0, 0], [3, 6, 0, RAISED]],
+  ending: [6, 3],
+};
+const MAJOR: Mode = {
+  name: "major",
+  steps: [0, 2, 4, 5, 7, 9, 11],
+  home: [[0, 4, 5, 3], [0, 3, 0, 4], [0, 5, 3, 4], [0, 2, 3, 4], [0, 0, 3, 3]],
+  away: [[3, 0, 4, 5], [5, 3, 0, 4], [3, 4, 2, 5], [1, 4, 0, 5], [5, 2, 3, 0]],
+  close: [[3, 4, 0, 0], [1, 4, 0, 0], [3, 0, 4, 4], [5, 3, 4, 0]],
+  ending: [3, 4],
+};
+const MIXOLYDIAN: Mode = {
+  name: "mixolydian",
+  steps: [0, 2, 4, 5, 7, 9, 10],
+  home: [[0, 6, 3, 0], [0, 3, 6, 0], [0, 4, 3, 0], [0, 0, 6, 6]],
+  away: [[3, 0, 6, 3], [6, 3, 0, 0], [5, 3, 6, 0], [3, 6, 5, 3]],
+  close: [[3, 6, 0, 0], [6, 3, 0, 0], [0, 6, 3, 0], [5, 3, 6, 6]],
+  ending: [3, 6],
+};
+
+/** Winter leans minor, so the lighter modes come round less often. */
+const MODES: readonly Mode[] = [AEOLIAN, DORIAN, AEOLIAN, MAJOR, DORIAN, MIXOLYDIAN];
+const TONICS: readonly number[] = [2, 4, 7, 9, 0, 5, 11];
+
+const RHYTHMS_4: readonly (readonly number[])[] = [
+  [0, 3, 6], [0, 2, 6], [2, 4, 7], [0, 4], [4, 6, 7], [0, 3, 4, 6], [0], [1, 2, 4], [0, 2, 4, 6], [0, 6, 7],
+];
+const RHYTHMS_3: readonly (readonly number[])[] = [
+  [0, 2, 4], [0, 3], [0, 4, 5], [0], [2, 4], [0, 2, 3, 4], [0, 1, 2, 4], [0, 4],
 ];
 const CHORD_STEPS = [0, 2, 4, 7, 9];
+const ARP_PATTERNS: readonly (readonly number[])[] = [
+  [0, 1, 2, 1], [0, 2, 1, 2], [0, 1, 2, 3], [2, 1, 0, 1], [0, 2, 3, 2],
+];
+const CADENCES_4: readonly (readonly number[])[] = [
+  [1, 0, 0, 0.45, 0.8, 0, 0, 0.45, 1, 0, 0.4, 0.5, 0.8, 0.3, 0.5, 0.6],
+  [1, 0, 0.4, 0.5, 0.8, 0, 0.5, 0, 1, 0, 0.4, 0.5, 0.8, 0.4, 0.6, 0.5],
+  [1, 0, 0, 0, 0.8, 0, 0.4, 0.5, 1, 0, 0, 0.45, 0.8, 0.5, 0.4, 0.6],
+];
+const CADENCES_3: readonly (readonly number[])[] = [
+  [1, 0, 0, 0.45, 0.7, 0, 0.4, 0.5, 0.8, 0.3, 0.5, 0.6],
+  [1, 0, 0.4, 0.5, 0.7, 0, 0, 0.4, 0.8, 0.4, 0.5, 0.6],
+];
 
-/** A two-bar idea: a rhythm for each bar and a line that walks by step between chord tones. */
-function writeMotif(): MotifNote[][] {
-  let step = pick([2, 4, 7]);
-  const bars: MotifNote[][] = [];
-  for (let bar = 0; bar < 2; bar += 1) {
-    const rhythm = bar === 1 && Math.random() < 0.35 ? [0] : pick(RHYTHMS);
-    const notes: MotifNote[] = [];
-    for (const slot of rhythm) {
-      step = Math.max(0, Math.min(9, step + pick([-2, -1, -1, 1, 1, 2])));
-      if (slot % 4 === 0) {
-        step = CHORD_STEPS.reduce((best, tone) => (Math.abs(tone - step) < Math.abs(best - step) ? tone : best));
-      }
-      notes.push({ slot, step });
-    }
-    bars.push(notes);
+/** A repeatable random stream from a piece of text. */
+function seeded(text: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
   }
-  return bars;
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function chordFor(tonic: number, mode: Mode, degree: number): Chord {
+  const raised = degree === RAISED;
+  const d = raised ? 4 : degree;
+  const scale = mode.steps.map((step) => (tonic + step) % 12);
+  if (raised) scale[6] = (tonic + 11) % 12;
+  const third = raised ? 4 : (mode.steps[(d + 2) % 7]! - mode.steps[d]! + 12) % 12;
+  let root = 36 + ((tonic + mode.steps[d]!) % 12);
+  while (root < 43) root += 12;
+  return { root, third, scale };
+}
+
+/**
+ * Write the song for a given day and place in that day's running order. The same pair
+ * always gives the same song; neighbours differ in key, mode and lead instrument.
+ */
+export function composeSong(day: string, n: number): Song {
+  const rng = seeded(`${day}#${n}`);
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(rng() * items.length)]!;
+  const k = Math.floor(seeded(day)() * 420) + n;
+
+  const tonic = TONICS[(k * 3) % TONICS.length]!;
+  const mode = MODES[k % MODES.length]!;
+  const lead = VOICES[k % VOICES.length]!;
+  const second = pick(VOICES.filter((voice) => voice !== lead));
+  const beats: 3 | 4 = rng() < 0.3 ? 3 : 4;
+  const bpm = beats === 3 ? 84 + rng() * 26 : 58 + rng() * 26;
+  const slots = beats * 2;
+  const rhythms = beats === 3 ? RHYTHMS_3 : RHYTHMS_4;
+
+  /** A two-bar idea: a rhythm for each bar and a line that walks by step between chord tones. */
+  const motif = (): MotifNote[][] => {
+    let step = pick([2, 4, 7]);
+    const bars: MotifNote[][] = [];
+    for (let bar = 0; bar < 2; bar += 1) {
+      const rhythm = bar === 1 && rng() < 0.35 ? [0] : pick(rhythms);
+      const notes: MotifNote[] = [];
+      for (const slot of rhythm) {
+        step = Math.max(0, Math.min(9, step + pick([-2, -1, -1, 1, 1, 2])));
+        if (slot % (beats === 3 ? slots : 4) === 0) {
+          step = CHORD_STEPS.reduce((best, tone) => (Math.abs(tone - step) < Math.abs(best - step) ? tone : best));
+        }
+        notes.push({ slot, step });
+      }
+      bars.push(notes);
+    }
+    return bars;
+  };
+
+  // A waltz bar is short, so its sections run twice as many sentences.
+  const sentences = beats === 3 ? 4 : 2;
+  const progression = (kind: "A" | "B" | "C", count: number): number[] => {
+    const degrees: number[] = [];
+    for (let s = 0; s < count; s += 1) {
+      const last = s === count - 1;
+      if (kind === "A") degrees.push(...pick(mode.home), ...(last || rng() < 0.4 ? pick(mode.close) : pick(mode.home)));
+      else if (kind === "B") degrees.push(...pick(mode.away), ...pick(mode.close));
+      else degrees.push(...pick(mode.away), ...pick(last ? mode.close : mode.away));
+    }
+    return degrees;
+  };
+  const progA = progression("A", sentences);
+  const progB = progression("B", sentences);
+  const progC = progression("C", sentences / 2);
+  const themeA = [motif(), motif(), motif()] as const;
+  const themeB = [motif(), motif(), motif()] as const;
+
+  const bars: Bar[] = [];
+  const section = (
+    degrees: readonly number[],
+    theme: readonly [MotifNote[][], MotifNote[][], MotifNote[][]] | null,
+    voice: Voice | null,
+    arp: 0 | 1 | 2,
+    harmony = false,
+  ): void => {
+    degrees.forEach((degree, i) => {
+      const sentence = Math.floor(i / 8);
+      const closing = i % 8 === 7;
+      const phrase = Math.floor((i % 8) / 2);
+      // A A B A over eight bars; the last bar of each sentence rests on one note.
+      const idea = theme ? (phrase === 2 ? theme[1 + (sentence % 2)]! : theme[0]) : null;
+      const notes: readonly MotifNote[] = !idea ? [] : closing ? [{ slot: 0, step: sentence % 2 ? 7 : 4 }] : idea[i % 2]!;
+      bars.push({ chord: chordFor(tonic, mode, degree), notes, closing, voice: theme ? voice : null, harmony, arp });
+    });
+  };
+
+  const busy = rng() < 0.5;
+  section(progA.slice(0, 4), null, null, 1);
+  section(progA, themeA, lead, busy ? 1 : 0);
+  section(progB, themeB, second, 2);
+  section(progA, themeA, lead, busy ? 2 : 1);
+  section(progC, null, null, busy ? 1 : 2);
+  section(progB, themeB, second, 1, true);
+  section(progA, themeA, lead, 2, true);
+  // The way out: two bars of the theme, then home.
+  section([mode.ending[0], mode.ending[1]], themeA, lead, 1);
+  bars.push({ chord: chordFor(tonic, mode, 0), notes: [{ slot: 0, step: 7 }], closing: true, voice: lead, harmony: true, arp: 1 });
+  bars.push({ chord: chordFor(tonic, mode, 0), notes: [], closing: true, voice: null, harmony: false, arp: 0 });
+
+  const beat = 60 / bpm;
+  return {
+    beat,
+    beats,
+    tonic,
+    bars,
+    bassPulse: rng() < 0.45,
+    arpPattern: pick(ARP_PATTERNS),
+    cadence: pick(beats === 3 ? CADENCES_3 : CADENCES_4),
+    brightness: 0.8 + rng() * 0.45,
+    seconds: bars.length * beat * beats,
+    label: `${mode.name} on ${tonic}, ${beats}/4 at ${Math.round(bpm)}, ${lead} then ${second}`,
+  };
 }
 
 /**
@@ -110,8 +299,6 @@ export class Score {
   private readonly layers: Record<Layer, GainNode>;
   private readonly hall: GainNode;
   private readonly noise: AudioBuffer;
-  private motifA = writeMotif();
-  private motifB = writeMotif();
   private readonly ac: BaseAudioContext;
 
   constructor(ac: BaseAudioContext, destination: AudioNode) {
@@ -134,7 +321,7 @@ export class Score {
       gain.connect(this.out);
       return gain;
     };
-    this.layers = { pad: make(), bass: make(), pluck: make(), fife: make(), drum: make(), low: make() };
+    this.layers = { pad: make(), bass: make(), lead: make(), arp: make(), fife: make(), drum: make(), low: make() };
 
     const length = Math.floor(ac.sampleRate * 0.4);
     this.noise = ac.createBuffer(1, length, ac.sampleRate);
@@ -156,41 +343,39 @@ export class Score {
     send.connect(this.hall);
   }
 
-  /** One bar of every layer, starting at `at`. */
-  bar(index: number, at: number): void {
-    const chord = PROGRESSION[index % PROGRESSION.length]!;
-    if (index > 0 && index % 32 === 0) this.motifB = writeMotif();
-    if (index > 0 && index % 64 === 0) this.motifA = writeMotif();
-
-    this.strings(chord, at);
-    this.bassNote(chord, at);
-
-    // A A B A over eight bars; the last bar of each sentence rests on the root.
-    const phrase = Math.floor((index % 8) / 2);
-    const motif = phrase === 2 ? this.motifB : this.motifA;
-    const closing = index % 8 === 7;
-    const notes: readonly MotifNote[] = closing ? [{ slot: 0, step: 7 }] : motif[index % 2]!;
-    this.melody(chord, notes, at, closing);
-
-    this.drums(index, at);
-    this.lowStrings(chord, at);
+  /** One bar of every layer of a song, starting at `at`. */
+  bar(song: Song, index: number, at: number): void {
+    const bar = song.bars[index];
+    if (!bar) return;
+    const length = song.beat * song.beats;
+    this.strings(bar.chord, at, length, song.brightness);
+    if (song.bassPulse) {
+      this.bassNote(bar.chord.root, at, song.beat * 1.7);
+      if (song.beats === 4) this.bassNote(bar.chord.root + 7, at + song.beat * 2, song.beat * 1.7);
+    } else {
+      this.bassNote(bar.chord.root, at, length);
+    }
+    this.melody(song, bar, at);
+    this.arpeggio(song, bar, at);
+    this.drums(song, index, at);
+    this.lowStrings(song, bar.chord, at);
   }
 
-  private strings(chord: Chord, at: number): void {
+  private strings(chord: Chord, at: number, length: number, brightness: number): void {
     const ac = this.ac;
-    const third = chord.minor ? 3 : 4;
-    const notes = [chord.root, chord.root + 7, chord.root + 12, chord.root + 12 + third];
+    const notes = [chord.root, chord.root + 7, chord.root + 12, chord.root + 12 + chord.third];
     const filter = ac.createBiquadFilter();
     filter.type = "lowpass";
     filter.Q.value = 0.4;
-    filter.frequency.setValueAtTime(520, at);
-    filter.frequency.linearRampToValueAtTime(1150, at + BAR * 0.6);
-    filter.frequency.linearRampToValueAtTime(700, at + BAR + 1.4);
+    filter.frequency.setValueAtTime(520 * brightness, at);
+    filter.frequency.linearRampToValueAtTime(1150 * brightness, at + length * 0.6);
+    filter.frequency.linearRampToValueAtTime(700 * brightness, at + length + 1.4);
+    const rise = Math.min(1.1, length * 0.4);
     const env = ac.createGain();
     env.gain.setValueAtTime(0.0001, at);
-    env.gain.linearRampToValueAtTime(0.11, at + 1.1);
-    env.gain.setValueAtTime(0.11, at + BAR - 0.2);
-    env.gain.linearRampToValueAtTime(0.0001, at + BAR + 1.6);
+    env.gain.linearRampToValueAtTime(0.11, at + rise);
+    env.gain.setValueAtTime(0.11, at + length - 0.2);
+    env.gain.linearRampToValueAtTime(0.0001, at + length + 1.6);
     filter.connect(env);
     env.connect(this.layers.pad);
     this.send(env, 0.5);
@@ -202,18 +387,18 @@ export class Score {
         osc.detune.value = cents;
         osc.connect(filter);
         osc.start(at);
-        osc.stop(at + BAR + 1.7);
+        osc.stop(at + length + 1.7);
       }
     }
   }
 
-  private bassNote(chord: Chord, at: number): void {
+  private bassNote(root: number, at: number, length: number): void {
     const ac = this.ac;
     const env = ac.createGain();
     env.gain.setValueAtTime(0.0001, at);
-    env.gain.linearRampToValueAtTime(0.2, at + 0.25);
-    env.gain.setValueAtTime(0.2, at + BAR - 0.4);
-    env.gain.linearRampToValueAtTime(0.0001, at + BAR + 0.3);
+    env.gain.linearRampToValueAtTime(0.2, at + 0.2);
+    env.gain.setValueAtTime(0.2, at + length - 0.4);
+    env.gain.linearRampToValueAtTime(0.0001, at + length + 0.3);
     env.connect(this.layers.bass);
     for (const [type, octave, level] of [
       ["sine", -12, 1],
@@ -221,34 +406,174 @@ export class Score {
     ] as const) {
       const osc = ac.createOscillator();
       osc.type = type;
-      osc.frequency.value = hz(chord.root + octave);
+      osc.frequency.value = hz(root + octave);
       const gain = ac.createGain();
       gain.gain.value = level;
       osc.connect(gain);
       gain.connect(env);
       osc.start(at);
-      osc.stop(at + BAR + 0.4);
+      osc.stop(at + length + 0.4);
     }
   }
 
-  private melody(chord: Chord, notes: readonly MotifNote[], at: number, closing: boolean): void {
-    const tones = scale(chord.raised === true);
-    // The chord root, lifted into the octave above middle C.
-    let base = chord.root + 12;
-    while (base < 60) base += 12;
+  private melody(song: Song, bar: Bar, at: number): void {
+    if (!bar.voice || bar.notes.length === 0) return;
+    const tones: number[] = [];
+    for (let midi = 52; midi <= 96; midi += 1) {
+      if (bar.chord.scale.includes(midi % 12)) tones.push(midi);
+    }
+    // The chord root, lifted to sit around middle C and above.
+    let base = bar.chord.root + 12;
+    while (base < 57) base += 12;
     const origin = tones.indexOf(base);
     if (origin < 0) return;
-    notes.forEach((note, i) => {
+    const half = song.beat / 2;
+    const length = song.beat * song.beats;
+    bar.notes.forEach((note, i) => {
+      const start = at + note.slot * half;
+      const nextSlot = bar.notes[i + 1]?.slot ?? song.beats * 2;
+      const held = bar.closing ? length * 0.9 : Math.min(song.beat * 1.5, (nextSlot - note.slot) * half);
+      const level = bar.closing || note.slot === 0 ? 1 : note.slot % 4 === 0 ? 0.95 : 0.75;
       const midi = tones[Math.min(tones.length - 1, origin + note.step)]!;
-      const start = at + note.slot * (BEAT / 2);
-      const nextSlot = notes[i + 1]?.slot ?? 8;
-      const held = closing ? BAR * 0.9 : Math.min(BEAT * 1.5, (nextSlot - note.slot) * (BEAT / 2));
-      this.pluck(midi, start, closing ? 0.16 : note.slot % 4 === 0 ? 0.15 : 0.11);
+      this.sing(bar.voice!, midi, start, held, level);
+      if (bar.harmony) {
+        const above = tones[Math.min(tones.length - 1, origin + note.step + 2)]!;
+        this.sing(bar.voice!, above, start, held, level * 0.5);
+      }
+      // The fife doubles the tune an octave up; it is only heard in the replay.
       this.fife(midi + 12, start, held);
     });
   }
 
-  private pluck(midi: number, at: number, level: number): void {
+  /** One melody note on the given lead instrument. */
+  private sing(voice: Voice, midi: number, at: number, held: number, level: number): void {
+    const out = this.layers.lead;
+    if (voice === "pluck") this.pluck(midi, at, 0.15 * level, out);
+    else if (voice === "bells") this.bells(midi + 12, at, 0.11 * level, out);
+    else if (voice === "flute") this.fife(midi, at, held, out, 1.5 * level);
+    else this.cello(midi - 12, at, held, 0.1 * level, out);
+  }
+
+  /** A harp figure on the chord tones. */
+  private arpeggio(song: Song, bar: Bar, at: number): void {
+    if (bar.arp === 0) return;
+    const root = bar.chord.root + 12;
+    const tones = [root, root + bar.chord.third, root + 7, root + 12];
+    const stride = bar.arp === 2 ? 1 : 2;
+    for (let slot = 0; slot < song.beats * 2; slot += stride) {
+      const tone = tones[song.arpPattern[(slot / stride) % song.arpPattern.length]!]!;
+      this.pluck(tone, at + slot * (song.beat / 2), slot === 0 ? 0.06 : 0.045, this.layers.arp);
+    }
+  }
+
+  /** A music box: a pure tone with a high, quick-fading ring. */
+  private bells(midi: number, at: number, level: number, destination: AudioNode): void {
+    const ac = this.ac;
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.linearRampToValueAtTime(level, at + 0.004);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 1.9);
+    env.connect(destination);
+    this.send(env, 0.8);
+    for (const [ratio, gain, life] of [
+      [1, 1, 1.9],
+      [4, 0.16, 0.5],
+      [6.27, 0.05, 0.25],
+    ] as const) {
+      const osc = ac.createOscillator();
+      osc.type = "sine";
+      osc.frequency.value = hz(midi) * ratio;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(gain, at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + life);
+      osc.connect(g);
+      g.connect(env);
+      osc.start(at);
+      osc.stop(at + life + 0.05);
+    }
+  }
+
+  /** A bowed string: a slow attack, a dark filter and a late vibrato. */
+  private cello(midi: number, at: number, held: number, level: number, destination: AudioNode): void {
+    const ac = this.ac;
+    const end = at + Math.max(0.3, held);
+    const filter = ac.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.Q.value = 0.8;
+    filter.frequency.setValueAtTime(700, at);
+    filter.frequency.linearRampToValueAtTime(1500, at + 0.15);
+    filter.frequency.linearRampToValueAtTime(1000, end);
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.linearRampToValueAtTime(level, at + 0.09);
+    env.gain.setValueAtTime(level * 0.9, Math.max(at + 0.1, end - 0.1));
+    env.gain.linearRampToValueAtTime(0.0001, end + 0.22);
+    filter.connect(env);
+    env.connect(destination);
+    this.send(env, 0.55);
+    const vibrato = ac.createOscillator();
+    vibrato.frequency.value = 5;
+    const depth = ac.createGain();
+    depth.gain.setValueAtTime(0, at);
+    depth.gain.linearRampToValueAtTime(hz(midi) * 0.005, at + 0.5);
+    vibrato.connect(depth);
+    vibrato.start(at);
+    vibrato.stop(end + 0.3);
+    for (const cents of [-4, 4]) {
+      const osc = ac.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.value = hz(midi);
+      osc.detune.value = cents;
+      depth.connect(osc.frequency);
+      osc.connect(filter);
+      osc.start(at);
+      osc.stop(end + 0.3);
+    }
+  }
+
+  /** A field-drum cadence in sixteenths, with a roll into every fourth bar. */
+  private drums(song: Song, index: number, at: number): void {
+    const sixteenth = song.beat / 4;
+    const rolling = index % 4 === 3;
+    const rollFrom = song.cadence.length - 4;
+    song.cadence.forEach((level, slot) => {
+      if (rolling && slot >= rollFrom) return;
+      if (level > 0) this.snare(at + slot * sixteenth, level);
+    });
+    if (rolling) {
+      for (let i = 0; i < 8; i += 1) this.snare(at + rollFrom * sixteenth + i * (sixteenth / 2), 0.3 + i * 0.09);
+    }
+    this.bassDrum(at, 1);
+    if (song.beats === 4) this.bassDrum(at + song.beat * 2, 0.8);
+  }
+
+  /** Low strings marking time in eighths: root, root, fifth. */
+  private lowStrings(song: Song, chord: Chord, at: number): void {
+    const ac = this.ac;
+    const figure = song.beats === 3 ? [0, 0, 7, 0, 7, 12] : [0, 0, 7, 0, 0, 7, 12, 7];
+    figure.forEach((interval, slot) => {
+      const start = at + slot * (song.beat / 2);
+      const osc = ac.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.value = hz(chord.root - 12 + interval);
+      const filter = ac.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(900, start);
+      filter.frequency.exponentialRampToValueAtTime(260, start + 0.22);
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(slot === 0 ? 0.3 : 0.21, start + 0.012);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + 0.27);
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(this.layers.low);
+      this.send(env, 0.2);
+      osc.start(start);
+      osc.stop(start + 0.3);
+    });
+  }
+
+  private pluck(midi: number, at: number, level: number, destination: AudioNode): void {
     const ac = this.ac;
     const env = ac.createGain();
     env.gain.setValueAtTime(0.0001, at);
@@ -259,7 +584,7 @@ export class Score {
     filter.frequency.setValueAtTime(4200, at);
     filter.frequency.exponentialRampToValueAtTime(900, at + 1.2);
     filter.connect(env);
-    env.connect(this.layers.pluck);
+    env.connect(destination);
     this.send(env, 0.7);
     for (const [type, ratio, gain] of [
       ["triangle", 1, 1],
@@ -279,15 +604,15 @@ export class Score {
   }
 
   /** A wooden fife: a near-pure tone with breath on the attack and a late, shallow vibrato. */
-  private fife(midi: number, at: number, held: number): void {
+  private fife(midi: number, at: number, held: number, destination: AudioNode = this.layers.fife, level = 1): void {
     const ac = this.ac;
     const end = at + held;
     const env = ac.createGain();
     env.gain.setValueAtTime(0.0001, at);
-    env.gain.linearRampToValueAtTime(0.085, at + 0.04);
-    env.gain.setValueAtTime(0.075, Math.max(at + 0.05, end - 0.06));
+    env.gain.linearRampToValueAtTime(0.085 * level, at + 0.04);
+    env.gain.setValueAtTime(0.075 * level, Math.max(at + 0.05, end - 0.06));
     env.gain.linearRampToValueAtTime(0.0001, end + 0.05);
-    env.connect(this.layers.fife);
+    env.connect(destination);
     this.send(env, 0.45);
 
     const osc = ac.createOscillator();
@@ -383,50 +708,8 @@ export class Score {
     osc.stop(at + 0.55);
   }
 
-  /** A field-drum cadence in sixteenths, with a roll into every fourth bar. */
-  private drums(index: number, at: number): void {
-    const sixteenth = BEAT / 4;
-    const cadence = [1, 0, 0, 0.45, 0.8, 0, 0, 0.45, 1, 0, 0.4, 0.5, 0.8, 0.3, 0.5, 0.6];
-    const rolling = index % 4 === 3;
-    cadence.forEach((level, slot) => {
-      if (rolling && slot >= 12) return;
-      if (level > 0) this.snare(at + slot * sixteenth, level);
-    });
-    if (rolling) {
-      for (let i = 0; i < 8; i += 1) this.snare(at + 12 * sixteenth + i * (sixteenth / 2), 0.3 + i * 0.09);
-    }
-    this.bassDrum(at, 1);
-    this.bassDrum(at + BEAT * 2, 0.8);
-  }
-
-  /** Low strings marking time in eighths: root, root, fifth. */
-  private lowStrings(chord: Chord, at: number): void {
-    const ac = this.ac;
-    const figure = [0, 0, 7, 0, 0, 7, 12, 7];
-    figure.forEach((interval, slot) => {
-      const start = at + slot * (BEAT / 2);
-      const osc = ac.createOscillator();
-      osc.type = "sawtooth";
-      osc.frequency.value = hz(chord.root - 12 + interval);
-      const filter = ac.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(900, start);
-      filter.frequency.exponentialRampToValueAtTime(260, start + 0.22);
-      const env = ac.createGain();
-      env.gain.setValueAtTime(0.0001, start);
-      env.gain.linearRampToValueAtTime(slot === 0 ? 0.3 : 0.21, start + 0.012);
-      env.gain.exponentialRampToValueAtTime(0.0001, start + 0.27);
-      osc.connect(filter);
-      filter.connect(env);
-      env.connect(this.layers.low);
-      this.send(env, 0.2);
-      osc.start(start);
-      osc.stop(start + 0.3);
-    });
-  }
-
   /** A short brass figure over the score: rising and major for a win, falling for a loss. */
-  sting(kind: "victory" | "defeat", at: number): void {
+  sting(kind: "victory" | "defeat", at: number, shift = 0): void {
     const ac = this.ac;
     const notes =
       kind === "victory"
@@ -464,7 +747,7 @@ export class Score {
       for (const cents of [-5, 5]) {
         const osc = ac.createOscillator();
         osc.type = "sawtooth";
-        osc.frequency.value = hz(note.midi);
+        osc.frequency.value = hz(note.midi + shift);
         osc.detune.value = cents;
         osc.connect(filter);
         osc.start(start);
@@ -572,6 +855,7 @@ let wind: Wind | null = null;
 let mood: Mood = "menu";
 let storm = 0;
 let musicOn = readMusic();
+let song: Song | null = null;
 let nextBar = 0;
 let barIndex = 0;
 let ticks = 0;
@@ -582,6 +866,22 @@ function readMusic(): boolean {
   } catch {
     return true;
   }
+}
+
+/** Today's date and the next unplayed place in today's running order. */
+function claimSong(): { day: string; n: number } {
+  const now = new Date();
+  const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  let n = 0;
+  try {
+    const saved = JSON.parse(localStorage.getItem(SONG_KEY) ?? "null") as { day?: string; n?: number } | null;
+    if (saved?.day === day && typeof saved.n === "number") n = saved.n + 1;
+    localStorage.setItem(SONG_KEY, JSON.stringify({ day, n }));
+  } catch {
+    // No storage: still never the same song twice in one visit.
+    n = Math.floor(Math.random() * 1e6);
+  }
+  return { day, n };
 }
 
 export function isMusicOn(): boolean {
@@ -619,16 +919,23 @@ function tick(): void {
   ticks += 1;
   if (ticks % 16 === 0) wind.gust(storm);
   if (!musicOn || isMuted() || hidden()) {
-    // Nothing is scheduled while silent; the next bar starts fresh when sound returns.
+    // Nothing is scheduled while silent; the song picks up where it stopped when sound returns.
     nextBar = 0;
     return;
   }
   const now = bus.ac.currentTime;
   if (nextBar < now) nextBar = now + 0.12;
   while (nextBar < now + 0.5) {
-    score.bar(barIndex, nextBar);
+    if (!song || barIndex >= song.bars.length) {
+      if (song) nextBar += SONG_GAP;
+      const next = claimSong();
+      song = composeSong(next.day, next.n);
+      barIndex = 0;
+      if (nextBar >= now + 0.5) break;
+    }
+    score.bar(song, barIndex, nextBar);
     barIndex += 1;
-    nextBar += BAR;
+    nextBar += song.beat * song.beats;
   }
 }
 
@@ -653,7 +960,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("keydown", start, { capture: true });
   document.addEventListener("visibilitychange", apply);
   if (import.meta.env.DEV) {
-    (window as unknown as { __frostScore?: typeof Score }).__frostScore = Score;
+    (window as unknown as { __frostScore?: unknown }).__frostScore = { Score, composeSong };
   }
 }
 
@@ -668,7 +975,10 @@ export function setMood(next: Mood): void {
   const now = bus.ac.currentTime;
   score.mix(next, now, next === "replay" ? 0.6 : 1.6);
   if ((next === "victory" || next === "defeat") && previous !== "victory" && previous !== "defeat") {
-    if (musicOn && !isMuted()) score.sting(next, now + 0.1);
+    // The figure is written in D; move it to the key of the song under it.
+    let shift = song ? (song.tonic - 2 + 12) % 12 : 0;
+    if (shift > 6) shift -= 12;
+    if (musicOn && !isMuted()) score.sting(next, now + 0.1, shift);
   }
 }
 
