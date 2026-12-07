@@ -4,6 +4,7 @@ import {
   TOURNAMENT_MUTATORS,
 } from "../ai/bootstrap.js";
 import { generateAiOrders } from "../ai/generate-orders.js";
+import type { AiDifficulty } from "../ai/generate-orders.js";
 import type { AiPersonality } from "../ai/personalities.js";
 import { AI_PERSONALITIES } from "../ai/personalities.js";
 import type { MapGraph, SpawnLayout } from "../map-graph.js";
@@ -34,6 +35,8 @@ export interface SimulateMatchInput {
    * telemetry still has signal. Ties remain draws.
    */
   readonly awardLeaderOnTimeout?: boolean;
+  /** Skill level for each spawn slot, cycled if short. Defaults to "easy", the fastest. */
+  readonly difficulties?: readonly AiDifficulty[];
 }
 
 export interface MatchResult {
@@ -115,6 +118,10 @@ export function simulateAiMatch(input: SimulateMatchInput): MatchResult {
   const personalityByPlayer = new Map(
     seats.map((seat) => [seat.playerId as string, seat.personality]),
   );
+  const difficulties = input.difficulties ?? ["easy"];
+  const difficultyByPlayer = new Map(
+    seats.map((seat, index) => [seat.playerId as string, difficulties[index % difficulties.length]!]),
+  );
   const spawnSlotByPlayer = new Map(
     seats.map((seat, index) => [seat.playerId as string, index]),
   );
@@ -131,6 +138,7 @@ export function simulateAiMatch(input: SimulateMatchInput): MatchResult {
         map: input.map,
         playerId: player.playerId,
         personality,
+        difficulty: difficultyByPlayer.get(player.playerId) ?? "easy",
       });
       const validation = validateOrders(state, input.map, payload);
       if (!validation.ok) {

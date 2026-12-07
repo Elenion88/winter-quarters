@@ -10,6 +10,7 @@ import {
   resolveRound,
   seatsFromPersonalities,
   tacticalOrderCap,
+  type AiDifficulty,
   type AiPersonality,
   type CuratedMapId,
   type DispatchEvent,
@@ -81,6 +82,8 @@ export interface SetupOptions {
   readonly hazardSeed?: number;
   /** Wilderness Fog: rival strength beyond your borders shows only as Low, Med or High. On by default. */
   readonly wildernessFog?: boolean;
+  /** How well the AI commanders play. Defaults to "normal". */
+  readonly aiDifficulty?: AiDifficulty;
 }
 
 /**
@@ -276,6 +279,7 @@ function resolveLockedRound(session: MatchSession): MatchSession {
         map: session.map,
         playerId: seat.playerId,
         personality: seat.personality,
+        difficulty: session.options.aiDifficulty,
       }),
     );
   }

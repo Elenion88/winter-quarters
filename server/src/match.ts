@@ -278,6 +278,7 @@ export class AuthoritativeMatch {
           map: this.map,
           playerId: seat.playerId,
           personality: "cautious_entrencer",
+          difficulty: "normal",
         });
       });
     const result = resolveRound({ state: this.state, map: this.map, orders });

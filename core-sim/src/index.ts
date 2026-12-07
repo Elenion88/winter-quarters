@@ -195,10 +195,13 @@ export {
   DEFAULT_AI_MUTATORS,
   TOURNAMENT_MUTATORS,
   bootstrapAiMatch,
+  AI_DIFFICULTIES,
+  DEFAULT_AI_DIFFICULTY,
   generateAiOrders,
   seatsFromPersonalities,
 } from "./ai/index.js";
 export type {
+  AiDifficulty,
   AiPersonality,
   AiSeat,
   BootstrapAiMatchInput,

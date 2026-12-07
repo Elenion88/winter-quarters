@@ -1,10 +1,12 @@
 import {
+  AI_DIFFICULTIES,
   CONQUEST_THRESHOLD_RATIO,
   CURATED_MAP_IDS,
   FACTIONS,
   LANDMARK_DOMINION_EARLIEST_ROUND,
   landmarkDominionThreshold,
   loadCuratedMap,
+  type AiDifficulty,
   type CuratedMapId,
   type Faction,
 } from "@winter-quarters/core-sim";
@@ -24,6 +26,12 @@ const MAP_BLURBS: Record<CuratedMapId, string> = {
   "iron-pass": "Two countries joined by a single mountain road. Hold it, or sail around.",
   "four-winds": "Four capes round one fort, with a key between each pair. Made for four.",
   "great-lake": "A ring of country round an inland sea, cut in three by its rivers. Seats six.",
+};
+
+const SKILLS: Record<AiDifficulty, { readonly title: string; readonly blurb: string }> = {
+  easy: { title: "Recruit", blurb: "Takes what is in front of it and never sees you coming." },
+  normal: { title: "Captain", blurb: "Plans each round properly, but expects you to sit still." },
+  hard: { title: "General", blurb: "Weighs what you are likely to do before it moves. Hard to beat." },
 };
 
 type PlayMode = "solo" | "pass_and_play" | "friends" | "quick";
@@ -52,6 +60,7 @@ interface Saved {
   readonly humans: number;
   readonly faction: Faction;
   readonly fog: boolean;
+  readonly skill: AiDifficulty;
   /** Saves from before fog became the default carry no version and start with fog on. */
   readonly fogVersion?: number;
 }
@@ -64,6 +73,7 @@ const DEFAULTS: Saved = {
   humans: 2,
   faction: "continental_navy",
   fog: true,
+  skill: "normal",
   fogVersion: 2,
 };
 
@@ -78,6 +88,7 @@ function loadSaved(): Saved {
       humans: typeof raw.humans === "number" ? raw.humans : DEFAULTS.humans,
       faction: (FACTIONS as readonly string[]).includes(raw.faction ?? "") ? (raw.faction as Faction) : DEFAULTS.faction,
       fog: raw.fogVersion === 2 ? raw.fog !== false : true,
+      skill: (AI_DIFFICULTIES as readonly string[]).includes(raw.skill ?? "") ? (raw.skill as AiDifficulty) : DEFAULTS.skill,
       fogVersion: 2,
     };
   } catch {
@@ -120,6 +131,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const seats = mode === "quick" ? 4 : fitSeats(sizes, choice.seats);
   const humans = mode === "pass_and_play" ? Math.max(2, Math.min(choice.humans, seats)) : 1;
   const quickReady = sizes.includes(4);
+  const aiSeats = mode === "solo" || mode === "pass_and_play" ? seats - humans : 0;
 
   const update = (patch: Partial<Saved>) => {
     const next = { ...choice, ...patch };
@@ -148,6 +160,7 @@ export function HomeScreen(props: HomeScreenProps) {
       humanCount: humans,
       humanFaction: choice.faction,
       wildernessFog: choice.fog,
+      aiDifficulty: choice.skill,
     });
   };
 
@@ -156,7 +169,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const summary =
     mode === "quick"
       ? `${current.map.name} · 4 commanders · live`
-      : `${current.map.name} · ${seats} commanders${mode === "pass_and_play" ? ` (${humans} people${seats > humans ? `, ${seats - humans} AI` : ""})` : mode === "solo" ? ` (you + ${seats - 1} AI)` : ""}`;
+      : `${current.map.name} · ${seats} commanders${mode === "pass_and_play" ? ` (${humans} people${seats > humans ? `, ${seats - humans} AI` : ""})` : mode === "solo" ? ` (you + ${seats - 1} ${SKILLS[choice.skill].title} AI)` : ""}`;
 
   const join = () => {
     if (joinCode.length === 4) props.onJoinRoom(joinCode);
@@ -273,6 +286,27 @@ export function HomeScreen(props: HomeScreenProps) {
                       <span className="field-note">
                         {seats > humans ? `${seats - humans} AI ${seats - humans === 1 ? "fills" : "fill"} the rest.` : "No AI."}
                       </span>
+                    </div>
+                  )}
+
+                  {aiSeats > 0 && (
+                    <div className="field">
+                      <span className="field-label">AI skill</span>
+                      <div className="seg" role="radiogroup" aria-label="AI skill">
+                        {AI_DIFFICULTIES.map((level) => (
+                          <button
+                            key={level}
+                            type="button"
+                            role="radio"
+                            aria-checked={choice.skill === level}
+                            className={choice.skill === level ? "seg-btn on" : "seg-btn"}
+                            onClick={() => update({ skill: level })}
+                          >
+                            {SKILLS[level].title}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="field-note">{SKILLS[choice.skill].blurb}</span>
                     </div>
                   )}
 
