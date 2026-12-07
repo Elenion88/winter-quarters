@@ -114,9 +114,10 @@ function LocalMatch(props: {
   const { session, setSession } = props;
 
   // The war is decided: add it to the record, once. Shared-device games have no single "you".
-  const scenario = scenarioById(session.options.scenarioId);
+  // The tutorial is the first campaign battle with a coach alongside, so winning it counts.
+  const scenario = scenarioById(session.options.scenarioId) ?? (session.options.tutorial ? CAMPAIGN[0] : undefined);
   const decided = session.screen === "victory" && session.state.winnerId !== null;
-  const solo = session.mode === "solo" && !session.options.tutorial;
+  const solo = session.mode === "solo";
   const won = session.state.winnerId === session.humanSeatOrder[0];
   const rounds = session.recap.rounds;
   const medal = scenario && won ? medalFor(scenario, rounds) : 0;
