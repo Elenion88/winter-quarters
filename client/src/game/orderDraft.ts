@@ -76,13 +76,13 @@ export function ordersUsed(draft: OrderDraft): number {
   return draft.tacticalOrders.length + (draft.card && RULES.cardCostsOrder ? 1 : 0);
 }
 
-/** A card that rides with a march goes back to the hand when that march is taken away. */
+/** Kept as a seam: taking an order away never takes the card with it. */
 function keepCard(draft: OrderDraft): OrderDraft {
-  const card = draft.card;
-  if (!card || CARDS[card.card].target !== "march") return draft;
-  const stillMarching = draft.tacticalOrders.some((order) => order.type === "march" && order.fromId === card.territoryId);
-  return stillMarching ? draft : { ...draft, card: null };
+  return draft;
 }
+
+/** Cards that can open a march the map or the weather would otherwise forbid. */
+const OPENS_MARCH = new Set<string>(["guides", "forced_march", "winter_stores"]);
 
 export function playCard(draft: OrderDraft, card: CardPlay): OrderDraft {
   return { ...draft, card, selectedFromId: null, pendingMarchToId: null, pendingMarchTroops: 0 };
@@ -91,7 +91,12 @@ export function playCard(draft: OrderDraft, card: CardPlay): OrderDraft {
 export function withdrawCard(draft: OrderDraft): OrderDraft {
   if (!draft.card) return draft;
   const levied = draft.card.card === "levy" ? draft.card.territoryId : null;
+  const opened = OPENS_MARCH.has(draft.card.card) ? draft.card.territoryId : null;
   const next = { ...draft, card: null };
+  // A march that may have needed the card to be legal is called off with it.
+  if (opened) {
+    return { ...next, tacticalOrders: next.tacticalOrders.filter((order) => order.type !== "march" || order.fromId !== opened) };
+  }
   if (!levied) return next;
   // A column that counted on the levy shrinks by as many, or is called off.
   return {
@@ -301,6 +306,10 @@ export function draftBlocker(draft: OrderDraft, orderCap: number): string | null
     return draft.card && draft.tacticalOrders.length <= orderCap
       ? `A card uses one of your ${orderCap} orders. Remove an order or take the card back.`
       : `You can give at most ${orderCap} orders this round.`;
+  }
+  const card = draft.card;
+  if (card && CARDS[card.card].rides && !draft.tacticalOrders.some((order) => order.type === "march" && order.fromId === card.territoryId)) {
+    return `${CARDS[card.card].name} goes with a march: order one from the territory it is on, or take the card back.`;
   }
   if (draft.reinforceRemaining > 0) {
     const n = draft.reinforceRemaining;

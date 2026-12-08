@@ -477,17 +477,22 @@ seats) and from `faction-balance.ts --cards`; rerun them after any rules change.
   | Card | Played on | Effect |
   | --- | --- | --- |
   | Levy | Your territory | 3 militia arrive there before anyone marches |
-  | Sappers | One of your marches | That column ignores trenches and star fort walls |
+  | Sappers | Your territory, with the march leaving it | That column ignores trenches and star fort walls |
   | Bombardment | An enemy territory next to yours | Its garrison loses 2 troops before fighting |
   | Ambush | Your territory | Each column attacking it loses 2 troops first |
-  | Redoubt | Your territory | It defends as a star fort this round |
+  | Redoubt | Your territory | It is dug in and defends as a star fort this round |
   | Rearguard | Your territory | If it falls, half the garrison retreats to a neighbour |
-  | Guides | One of your marches | That column ignores the bridge penalty and woods ambush |
+  | Guides | Your territory, with the march leaving it | Crosses thin river ice and blockaded sea lanes at full strength; no bridge penalty, no woods ambush |
+  | Forced March | Your territory, with the march leaving it | The column may pass through one territory you hold to reach land two steps away |
+  | Winter Stores | Your territory | No losses to the cold there this round, and its troops may march out of the snow |
+  | Spies | Your territory | Next round you see every garrison's true strength through the fog |
 
-- **How cards are earned** (`RULES.cardSource`, one line to change). Five ways were played out,
-  720 two-player games each. "Skill" is how often the General beats the Captain; "to leader"
-  is cards drawn by the winner minus the loser; "comebacks" is wars won by whoever trailed
-  after round 4.
+  Spies are only dealt at tables with fog, and Winter Stores only where blizzards or the Long
+  Winter are on (`deckOf`). Night Crossing from the first proposal is folded into Guides.
+- **How cards are earned** (`RULES.cardSource`, one line to change). Five ways were played out
+  with the first seven cards, 720 two-player games each. "Skill" is how often the General
+  beats the Captain; "to leader" is cards drawn by the winner minus the loser; "comebacks" is
+  wars won by whoever trailed after round 4.
 
   | Way of earning | Rounds | Skill | Cards played each | To leader | Comebacks |
   | --- | --- | --- | --- | --- | --- |
@@ -498,17 +503,28 @@ seats) and from `faction-balance.ts --cards`; rerun them after any rules change.
   | Only the trailing commander draws | 12.2 | 83% | 0.97 | −2.49 | 22% |
   | **Everyone draws, trailing commander draws a second** | **11.9** | **82%** | **1.54** | **−0.56** | **18%** |
 
-  With four players (150 games) landmark cards went to the leader by +2.67 and conquest by
-  +1.28, which feeds a runaway; the adopted rule sits at +0.09 and three players at −0.54
-  (200 games). War length barely moves: 20.8 → 22.3 rounds with three, 36.1 → 36.2 with four.
+  With four players landmark cards went to the leader by +2.67 and conquest by +1.28, which
+  feeds a runaway. With all ten cards and the AI planning marches around them, the adopted
+  rule measures: two players 12.0 rounds, skill 81%, 2.03 cards played each, −0.74 to leader,
+  22% comebacks; three players 22.9 rounds (20.8 without cards), −0.53; four players 36.4
+  rounds (36.1 without), +0.07.
 - **A card uses one of the round's orders** (`RULES.cardCostsOrder`). Simulated both ways:
-  free cards gave the same war length, skill and comebacks to within a point, so the cost
+  free cards gave the same war length, skill and comebacks to within two points, so the cost
   stays for the decision it asks of the player.
-- **Balance with cards on.** Armies, Captain level: two players, 1,800 games, 48% to 53%;
-  three players, 720 games, 29% to 38% (even is 33%); four players, 480 games, 19% to 28%
-  (even is 25%). The AI ladder holds: General beats Captain 79%, General beats Recruit 100%.
-  The Recruit AI never plays a card.
-- **Known unevenness.** Levy, Ambush and Bombardment make up about four fifths of plays;
-  Guides, Sappers and Redoubt are situational and rarely the best play for the AI.
+- **Balance with cards on.** Armies, Captain level: two players, 1,800 games, 49% to 51%;
+  three players, 720 games, 29% to 37% (even is 33%); four players, 480 games on Four Winds,
+  22% to 24% with the Hessians at 32% (even is 25%). The AI ladder holds: General beats
+  Captain 80%, Captain beats Recruit 99%, General beats Recruit 100%.
+- **Who plays what.** Share of plays in two-player games: Levy 20%, Guides 18%, Ambush 14%,
+  Forced March 12%, Bombardment 11%, Sappers 11%, Winter Stores 6%, Redoubt 4%, Rearguard 4%.
+  (Spies need fog, which the tournament tables leave off.) Before the AI learned to plan a
+  march around a card, Levy, Ambush and Bombardment were four fifths of all plays.
+- **The AI.** General and Captain try each card on the finished plan and also on marches only
+  the card makes possible (`cardOpenings`). The Recruit plays its oldest card wherever it
+  obviously fits, without weighing the round.
+- **Forecast.** The march forecast counts the player's own drafted card: Sappers, Guides, a
+  Forced March route and levied troops. It cannot know a rival's card.
 - **Switch.** Cards are on by default (`mutators.cards`) and can be turned off at setup, solo
-  or online. The tutorial is played without them.
+  or online. The tutorial hands the player a Levy and teaches it in round 2.
+- **Campaign medals** were re-measured with cards on (`campaign-targets.ts`, 30 seeds):
+  Iron Pass 8/11, Three Sisters 10/15, Four Winds 14/15, Great Lake 12/15, The General 6/9.

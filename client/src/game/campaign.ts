@@ -65,8 +65,8 @@ export const CAMPAIGN: readonly Scenario[] = [
     commanders: 2,
     skill: "normal",
     fog: false,
-    gold: 7,
-    silver: 10,
+    gold: 8,
+    silver: 11,
   },
   {
     id: "three-sisters",
@@ -79,7 +79,7 @@ export const CAMPAIGN: readonly Scenario[] = [
     skill: "easy",
     fog: true,
     gold: 10,
-    silver: 14,
+    silver: 15,
   },
   {
     id: "four-winds",
@@ -91,7 +91,7 @@ export const CAMPAIGN: readonly Scenario[] = [
     commanders: 4,
     skill: "easy",
     fog: true,
-    gold: 13,
+    gold: 14,
     silver: 15,
   },
   {
@@ -104,7 +104,7 @@ export const CAMPAIGN: readonly Scenario[] = [
     commanders: 3,
     skill: "normal",
     fog: true,
-    gold: 11,
+    gold: 12,
     silver: 15,
   },
   {
@@ -131,8 +131,8 @@ export const CAMPAIGN: readonly Scenario[] = [
     skill: "hard",
     fog: true,
     rivalHeadStart: 2,
-    gold: 8,
-    silver: 11,
+    gold: 6,
+    silver: 9,
   },
 ];
 

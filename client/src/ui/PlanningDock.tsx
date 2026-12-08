@@ -1,4 +1,4 @@
-import { CARDS, RULES, type MapGraph, type MapPingKind } from "@winter-quarters/core-sim";
+import { CARDS, RULES, type CardId, type MapGraph, type MapPingKind } from "@winter-quarters/core-sim";
 import { useState, type ReactNode } from "react";
 import {
   LANDMARK_EFFECT,
@@ -326,7 +326,7 @@ function CardsPane(props: PlanningDockProps) {
         </ul>
       ) : planning.armed ? (
         <p className="pane-hint">
-          <strong>{CARDS[planning.armed].name}:</strong> now tap {targetWords(CARDS[planning.armed].target)} on the map.
+          <strong>{CARDS[planning.armed].name}:</strong> now tap {targetWords(planning.armed)} on the map.
         </p>
       ) : hand.length > 0 ? (
         <p className="pane-hint">
@@ -360,12 +360,12 @@ function CardsPane(props: PlanningDockProps) {
   );
 }
 
-function targetWords(target: "own" | "march" | "enemy_adjacent"): string {
-  return target === "own"
-    ? "one of your territories"
-    : target === "march"
-      ? "the territory one of your marches leaves from"
-      : "a rival or neutral territory next to yours";
+function targetWords(card: CardId): string {
+  return CARDS[card].target === "enemy_adjacent"
+    ? "a rival or neutral territory next to yours"
+    : CARDS[card].rides
+      ? "the territory of yours its march will leave from"
+      : "one of your territories";
 }
 
 function strengthText(info: TerritoryInfo): string {

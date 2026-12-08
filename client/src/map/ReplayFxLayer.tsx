@@ -651,9 +651,10 @@ function renderEvent(event: DispatchEvent, t: number, props: ReplayFxLayerProps)
     }
 
     case "EVENT_WEATHER_SHIFT": {
-      const affected = event.activeHazards.flatMap((h) =>
-        "territoryIds" in h ? [...h.territoryIds] : [],
-      );
+      // A territory under both a blizzard and the Long Winter is marked once.
+      const affected = [
+        ...new Set(event.activeHazards.flatMap((h) => ("territoryIds" in h ? [...h.territoryIds] : []))),
+      ];
       return (
         <>
           <Snowfall t={t} bounds={props.bounds} />

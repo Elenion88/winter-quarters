@@ -27,7 +27,7 @@ interface Card {
   readonly last?: boolean;
 }
 
-const LESSONS = 9;
+const LESSONS = 10;
 
 /** Which card to show, from what the player has actually done so far. */
 function cardFor(props: CoachProps): { card: Card; lesson: number } | null {
@@ -141,9 +141,21 @@ function cardFor(props: CoachProps): { card: Card; lesson: number } | null {
         },
       };
     }
-    if (read < 5) {
+    if (read < 5 && planning.cardsEnabled && planning.hand.length > 0) {
       return {
         lesson: 9,
+        card: {
+          icon: "star",
+          title: "You hold a card",
+          body: planning.card
+            ? "Played. It is turned over with everyone's orders, and it used one of your orders this round. More cards arrive every third round; the Cards tab names the next one."
+            : "Open the Cards tab, tap Levy, then tap one of your territories: 3 extra militia arrive there before anyone marches. Everyone can see your hand, but nobody sees a card played until the orders are opened. A card uses one of your orders.",
+        },
+      };
+    }
+    if (read < 6) {
+      return {
+        lesson: 10,
         card: {
           icon: "crown",
           title: "You are on your own, commander",

@@ -50,8 +50,10 @@ export function visibleTerritories(
   const owned = new Set(
     state.territories.filter((territory) => territory.ownerId === viewerId).map((territory) => territory.territoryId),
   );
-  // The fallen watch the rest of the war, and a finished war hides nothing.
-  const lifted = owned.size === 0 || state.winnerId !== null;
+  // The fallen watch the rest of the war, a finished war hides nothing, and neither does a
+  // round with spies out.
+  const spying = state.players.find((player) => player.playerId === viewerId)?.spies === true;
+  const lifted = owned.size === 0 || state.winnerId !== null || spying;
   const neighbors = adjacency(map);
   const bordered = new Set<string>();
   for (const territoryId of owned) {

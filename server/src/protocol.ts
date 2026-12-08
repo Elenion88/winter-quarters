@@ -29,6 +29,8 @@ export interface PublicSeat {
   readonly rating: number | null;
   /** Cards in hand. Everyone at the table can see them. */
   readonly cards: readonly CardId[];
+  /** Spies went out last round: this commander sees through the fog this round. */
+  readonly spies?: boolean;
 }
 
 export interface PublicPing {

@@ -684,12 +684,109 @@ function commitMilitia(search: Search, found: { plan: Plan; score: number }): { 
  * How much better the round has to go before a card is worth spending on it. A full hand
  * cannot take the next card, and late in the war there is nothing left to save one for.
  */
-export const AI_CARD = { minGain: 1.2, fullHandGain: 0.3, lateRound: 12, sites: 4 };
+export const AI_CARD = { minGain: 1.2, fullHandGain: 0.3, lateRound: 12, sites: 4, openings: 6 };
+
+type March = Extract<TacticalOrder, { type: "march" }>;
+
+/** Every way of clearing `need` empty slots, giving up as few orders as possible. */
+function makeRoom(slots: readonly (TacticalOrder | null)[], need: number): (TacticalOrder | null)[][] {
+  const free = slots.filter((order) => order === null).length;
+  if (free >= need) return [slots.slice()];
+  const filled = slots.flatMap((order, index) => (order === null ? [] : [index]));
+  const short = need - free;
+  const rooms: (TacticalOrder | null)[][] = [];
+  if (short === 1) {
+    for (const index of filled) {
+      const next = slots.slice();
+      next[index] = null;
+      rooms.push(next);
+    }
+  } else if (short === 2) {
+    for (let a = 0; a < filled.length; a += 1) {
+      for (let b = a + 1; b < filled.length; b += 1) {
+        const next = slots.slice();
+        next[filled[a]!] = null;
+        next[filled[b]!] = null;
+        rooms.push(next);
+      }
+    }
+  }
+  return rooms;
+}
+
+/**
+ * Marches that only make sense with a card behind them: over thin ice or through a
+ * blockade with Guides, at works with Sappers, two steps with a Forced March, or out of
+ * the snow with Winter Stores.
+ */
+function cardOpenings(search: Search, plan: Plan, hand: readonly CardPlay["card"][]): { card: CardPlay; march: March }[] {
+  const { state, me, board } = search;
+  const tiles = new Map(state.territories.map((tile) => [tile.territoryId as string, tile]));
+  const weather = weatherOf(state.activeHazards);
+  const placed = new Map(plan.reinforcements.map((entry) => [entry.territoryId as string, entry.troopCount]));
+  const found: { card: CardPlay; march: March; weight: number }[] = [];
+  const add = (card: CardPlay["card"], fromId: string, toId: string, troops: number) => {
+    const dest = tiles.get(toId);
+    if (!dest || dest.ownerId === me || troops < 1) return;
+    found.push({
+      card: { card, territoryId: fromId as TerritoryId },
+      march: { type: "march", fromId: fromId as TerritoryId, toId: toId as TerritoryId, troopCount: troops },
+      weight: troops - dest.troopCount + tileWorth(board, state, toId),
+    });
+  };
+  for (const tile of state.territories) {
+    if (tile.ownerId !== me) continue;
+    const id = tile.territoryId as string;
+    const send = tile.troopCount + (RULES.militiaMarch ? (placed.get(id) ?? 0) : 0) - ORDER_CAPS.minGarrison;
+    if (send < 2) continue;
+    const links = board.links.get(id) ?? [];
+    const snowed = weather.sealed.has(id);
+    for (const link of links) {
+      const dest = tiles.get(link.to);
+      if (!dest || weather.sealed.has(link.to)) continue;
+      if (snowed) {
+        if (hand.includes("winter_stores") && linkCapacity("", link, weather) >= send) add("winter_stores", id, link.to, send);
+        continue;
+      }
+      const shut = linkCapacity(id, link, weather) < send;
+      if (hand.includes("guides") && (shut || link.type === "river_bridge" || board.terrain.get(link.to) === "woods")) {
+        add("guides", id, link.to, send);
+      }
+      if (
+        hand.includes("sappers") &&
+        !shut &&
+        dest.ownerId !== null &&
+        dest.ownerId !== me &&
+        (board.landmark.get(link.to) === "star_fort" || dest.troopCount >= 3)
+      ) {
+        add("sappers", id, link.to, send);
+      }
+      if (hand.includes("forced_march") && dest.ownerId === me && !shut) {
+        for (const onward of board.links.get(link.to) ?? []) {
+          if (onward.to === id || links.some((near) => near.to === onward.to)) continue;
+          if (weather.sealed.has(onward.to) || linkCapacity(link.to, onward, weather) < send) continue;
+          add("forced_march", id, onward.to, send);
+        }
+      }
+    }
+  }
+  const seen = new Set<string>();
+  return found
+    .sort((a, b) => b.weight - a.weight || (orderKey(a.march) < orderKey(b.march) ? -1 : 1))
+    .filter((entry) => {
+      const key = `${entry.card.card}|${orderKey(entry.march)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, AI_CARD.openings);
+}
 
 /**
  * Try every card in hand on every sensible target, with the finished plan around it, and
  * play the one that improves the round most. When a card costs an order and the plan has
- * none spare, each order in turn is given up for it.
+ * none spare, each order in turn is given up for it. Cards that open a march the plan
+ * could not otherwise make are tried together with that march.
  */
 function playCard(search: Search, found: { plan: Plan; score: number }): { plan: Plan; score: number } {
   const { state, me, board } = search;
@@ -698,8 +795,9 @@ function playCard(search: Search, found: { plan: Plan; score: number }): { plan:
   if (hand.length === 0) return found;
   const plan = found.plan;
   const owner = new Map(state.territories.map((tile) => [tile.territoryId as string, tile]));
-  const marches = plan.slots.filter((order): order is Extract<TacticalOrder, { type: "march" }> => order?.type === "march");
+  const marches = plan.slots.filter((order): order is March => order?.type === "march");
   const attacks = marches.filter((order) => owner.get(order.toId)?.ownerId !== me);
+  const weather = weatherOf(state.activeHazards);
 
   // Own land facing a rival, most threatened first.
   const fronts = state.territories
@@ -719,44 +817,59 @@ function playCard(search: Search, found: { plan: Plan; score: number }): { plan:
 
   const plays: CardPlay[] = [];
   for (const card of hand) {
-    const target = CARDS[card].target;
+    if (card === "spies" || card === "forced_march") continue;
     const sites =
-      target === "march"
+      card === "sappers" || card === "guides"
         ? attacks.map((order) => order.fromId)
-        : target === "enemy_adjacent"
+        : CARDS[card].target === "enemy_adjacent"
           ? attacks.map((order) => order.toId)
           : card === "levy"
             ? [...new Set([...plan.reinforcements.map((entry) => entry.territoryId), ...marches.map((order) => order.fromId), ...fronts])]
-            : fronts;
+            : card === "winter_stores"
+              ? state.territories
+                  .filter((tile) => tile.ownerId === me && tile.troopCount >= 4 && weather.sealed.has(tile.territoryId))
+                  .map((tile) => tile.territoryId)
+              : fronts;
     for (const territoryId of new Set(sites)) plays.push({ card, territoryId });
   }
 
-  const spare = !RULES.cardCostsOrder || plan.slots.some((order) => order === null);
-  let best = found;
+  const cost = RULES.cardCostsOrder ? 1 : 0;
+  const trials: Plan[] = [];
   for (const card of plays) {
-    const trials: Plan[] = [];
-    if (spare) {
-      trials.push({ ...plan, card });
-    } else {
-      plan.slots.forEach((order, slot) => {
-        // The march a card rides with cannot be the order given up for it.
-        if (order?.type === "march" && CARDS[card.card].target === "march" && order.fromId === card.territoryId) return;
-        const slots = plan.slots.slice();
-        slots[slot] = null;
-        trials.push({ ...plan, slots, card });
-      });
+    for (const slots of makeRoom(plan.slots, cost)) {
+      // The march a card rides with cannot be the order given up for it.
+      if (CARDS[card.card].rides && !slots.some((order) => order?.type === "march" && order.fromId === card.territoryId)) continue;
+      trials.push({ ...plan, slots, card });
     }
-    for (const trial of trials) {
-      const value = judge(search, trial);
-      if (value > best.score) best = { plan: trial, score: value };
+  }
+  for (const opening of cardOpenings(search, plan, hand)) {
+    const cleared = plan.slots.map((order) => (order !== null && occupiedBy(order) === opening.march.fromId ? null : order));
+    for (const slots of makeRoom(cleared, 1 + cost)) {
+      slots[slots.indexOf(null)] = opening.march;
+      trials.push({ ...plan, slots, card: opening.card });
     }
+  }
+
+  let best = found;
+  for (const trial of trials) {
+    const value = judge(search, trial);
+    if (value > best.score) best = { plan: trial, score: value };
   }
   // A full hand loses its oldest card to the next one dealt, so it is spent more freely
   // when cards are about to arrive; late in the war there is nothing left to save one for.
   const full = handOf(state, me).length >= CARD_NUMBERS.handCap;
   const pressed = (full && isPayoutRound(state.roundNumber)) || state.roundNumber >= AI_CARD.lateRound;
   const need = pressed ? AI_CARD.fullHandGain : AI_CARD.minGain;
-  return best.score - found.score >= need ? best : found;
+  if (best.score - found.score >= need) return best;
+  // Spies change nothing this round, so no trial can speak for them: they go out whenever
+  // an order is going spare, or the hand is about to overflow.
+  const idle = makeRoom(plan.slots, cost).length > 0 && (cost === 0 || plan.slots.includes(null));
+  const home = state.territories.find((tile) => tile.ownerId === me);
+  if (hand.includes("spies") && state.mutators.wildernessFog && home && (idle || pressed)) {
+    const slots = idle ? plan.slots : makeRoom(plan.slots, cost).at(-1);
+    if (slots) return { plan: { ...plan, slots, card: { card: "spies", territoryId: home.territoryId } }, score: found.score };
+  }
+  return found;
 }
 
 const PERSONALITY_LEAN: Record<AiPersonality, { caution: number; danger: number; reach: number }> = {

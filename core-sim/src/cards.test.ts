@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CARD_NUMBERS, LANDMARK_CARDS, cardDraws, supplyCard, takeCards, type CardId, type CardPlay } from "./cards.js";
+import { CARD_IDS, CARD_NUMBERS, LANDMARK_CARDS, cardDraws, deckOf, supplyCard, takeCards, type CardId, type CardPlay } from "./cards.js";
+import { visibleTerritories } from "./visibility.js";
 import { RULES } from "./doctrine.js";
 import { asTerritoryId } from "./ids.js";
 import type { MatchState } from "./match-state.js";
@@ -105,6 +106,53 @@ describe("cards", () => {
     expect(losses(guided)).toBeLessThan(losses(plain));
   });
 
+  it("a forced march passes through friendly land to strike two steps away", () => {
+    const state = table(["forced_march"]);
+    const far: TacticalOrder = { type: "march", fromId: t("t1"), toId: t("t3"), troopCount: 4 };
+    expect(validateOrders(state, map, emptyOrders(state, map, P1, { tacticalOrders: [far] })).ok).toBe(false);
+    const forced = play(state, { orders: [far], card: { card: "forced_march", territoryId: t("t1") } });
+    expect(forced.battle!.territoryId).toBe("t3");
+    expect(forced.battle!.sides.find((side) => side.playerId === P1)!.troopsIn).toBe(4);
+  });
+
+  it("guides take a march over thin river ice", () => {
+    const state = table(["guides"]);
+    const ice: TacticalOrder = { type: "march", fromId: t("t2"), toId: t("t4"), troopCount: 3 };
+    expect(validateOrders(state, map, emptyOrders(state, map, P1, { tacticalOrders: [ice] })).ok).toBe(false);
+    const guided = play(state, { orders: [ice], card: { card: "guides", territoryId: t("t2") } });
+    expect(guided.battle!.territoryId).toBe("t4");
+  });
+
+  it("winter stores keep a snowed-in garrison whole and let it march", () => {
+    const state: MatchState = { ...table(["winter_stores"]), activeHazards: [{ kind: "blizzard", territoryIds: [t("t1")] }] };
+    const plain = play(state, {});
+    const stocked = play(state, { card: { card: "winter_stores", territoryId: t("t1") } });
+    expect(stocked.tile("t1").troopCount).toBe(plain.tile("t1").troopCount + 1);
+    expect(validateOrders(state, map, emptyOrders(state, map, P1, { tacticalOrders: [assault] })).ok).toBe(false);
+    const out = { ...assault, troopCount: 4 };
+    expect(
+      validateOrders(state, map, emptyOrders(state, map, P1, { tacticalOrders: [out], cards: [{ card: "winter_stores", territoryId: t("t1") }] })).ok,
+    ).toBe(true);
+  });
+
+  it("spies lift the fog for the round after they are sent", () => {
+    const state = table(["spies"]);
+    const foggy: MatchState = { ...state, mutators: { ...state.mutators, wildernessFog: true } };
+    const hidden = (at: MatchState) => visibleTerritories(at, map, P1).find((tile) => tile.territoryId === "t5")!.troopCount;
+    expect(hidden(foggy)).toBeNull();
+    const sent = play(foggy, { card: { card: "spies", territoryId: t("t1") } });
+    expect(hidden(sent.state)).not.toBeNull();
+    const after = play(sent.state, {});
+    expect(hidden(after.state)).toBeNull();
+  });
+
+  it("a redoubt digs the garrison in as well", () => {
+    const dug = play(table([], ["redoubt"]), { orders: [assault] }, { card: { card: "redoubt", territoryId: t("t4") } });
+    const trench = play(table([], ["redoubt"]), { orders: [assault] }, { orders: [{ type: "entrench", territoryId: t("t4") }] });
+    const losses = (run: typeof dug) => run.battle!.sides.find((side) => side.playerId === P1)!.losses;
+    expect(losses(dug)).toBeGreaterThanOrEqual(losses(trench));
+  });
+
   describe("playing one", () => {
     const state = table(["sappers"]);
     const check = (extras: Parameters<typeof emptyOrders>[3]) => validateOrders(state, map, emptyOrders(state, map, P1, extras));
@@ -114,7 +162,7 @@ describe("cards", () => {
     });
 
     it("needs the right kind of territory", () => {
-      expect(check({ cards: [{ card: "sappers", territoryId: t("t1") }] }).ok).toBe(false);
+      expect(check({ cards: [{ card: "sappers", territoryId: t("t4") }] }).ok).toBe(false);
       expect(check({ tacticalOrders: [assault], cards: [{ card: "sappers", territoryId: t("t1") }] }).ok).toBe(true);
       const bomber = table(["bombardment"]);
       const at = (id: string) =>
@@ -175,9 +223,15 @@ describe("cards", () => {
       expect(takeCards([], ["guides"])).toEqual(["guides"]);
     });
 
-    it("the supply order never repeats a card within seven rounds", () => {
-      const seen = new Set(Array.from({ length: 7 }, (_, round) => supplyCard(1234, round + 1)));
-      expect(seen.size).toBe(7);
+    it("the supply order goes through the whole deck before it repeats", () => {
+      const seen = new Set(Array.from({ length: CARD_IDS.length }, (_, round) => supplyCard(1234, round + 1)));
+      expect(seen.size).toBe(CARD_IDS.length);
+    });
+
+    it("leaves out cards the table has no use for", () => {
+      expect(deckOf({ ...defaultMutators, wildernessFog: false })).not.toContain("spies");
+      expect(deckOf({ ...defaultMutators, wildernessFog: true })).toContain("spies");
+      expect(deckOf({ ...defaultMutators, blizzards: false, longWinter: false })).not.toContain("winter_stores");
     });
 
     it("landmarks pay out their own kind of card on every third round", () => {

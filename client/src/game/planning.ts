@@ -10,9 +10,11 @@ import {
   WOODS_AMBUSH_LOSS,
   WOODS_AMBUSH_THRESHOLD,
   doctrineOf,
-  evaluateMarchPassability,
-  findBorder,
+  CARDS,
+  evaluateCardMarch,
+  licenceFor,
   previewMarchAttack,
+  type CardPlay,
   type MapGraph,
   type MatchState,
   type PlayerId,
@@ -39,6 +41,27 @@ export function plainReason(reason: string | undefined, state: MatchState, fromI
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** The rules engine's verdict on a march, with whatever the drafted card adds to it. */
+function cardMarch(
+  map: MapGraph,
+  state: MatchState,
+  fromId: TerritoryId,
+  toId: TerritoryId,
+  troops: number,
+  card: CardPlay | null | undefined,
+) {
+  const marcher = state.territories.find((t) => t.territoryId === fromId)?.ownerId ?? null;
+  return evaluateCardMarch(
+    map,
+    state.activeHazards,
+    fromId,
+    toId,
+    troops,
+    licenceFor(card ? [card] : [], fromId),
+    (id) => marcher !== null && state.territories.find((t) => t.territoryId === id)?.ownerId === marcher,
+  );
+}
+
 export type MarchRoute =
   | { readonly ok: true; readonly cap: number; readonly scoutOnly: boolean }
   | { readonly ok: false; readonly reason: string };
@@ -50,17 +73,20 @@ export function marchRoute(
   fromId: TerritoryId,
   toId: TerritoryId,
   available: number,
+  /** The card in this round's draft, which may open a march the weather or the map forbids. */
+  card?: CardPlay | null,
 ): MarchRoute {
-  if (!findBorder(map, fromId, toId)) {
+  const check = (troops: number) => cardMarch(map, state, fromId, toId, troops, card);
+  const full = check(Math.max(1, available));
+  if (!full.ok && full.reason?.includes("not adjacent")) {
     return { ok: false, reason: "Those territories don't share a border or a crossing." };
   }
   if (available < 1) {
     return { ok: false, reason: "No troops to spare here: one must always stay behind as a garrison." };
   }
-  const full = evaluateMarchPassability(map, state.activeHazards, fromId, toId, available);
   if (full.ok) return { ok: true, cap: available, scoutOnly: false };
   const scout = Math.min(available, SCOUT_MARCH_MAX);
-  if (scout < available && evaluateMarchPassability(map, state.activeHazards, fromId, toId, scout).ok) {
+  if (scout < available && check(scout).ok) {
     return { ok: true, cap: scout, scoutOnly: true };
   }
   return { ok: false, reason: plainReason(full.reason, state, fromId, toId) };
@@ -88,8 +114,14 @@ export function marchForecast(input: {
   /** Largest column this march could carry, for the "needs N" hint. */
   readonly maxTroops: number;
   readonly fogBands?: Readonly<Record<string, FogBand>>;
+  /** The card in this round's draft: the forecast counts it when it rides with this march. */
+  readonly card?: CardPlay | null;
 }): MarchForecast {
   const { map, state, you, fromId, toId, troops } = input;
+  const riding = input.card && input.card.territoryId === fromId ? input.card : null;
+  const licence = licenceFor(riding ? [riding] : [], fromId);
+  const sappers = riding?.card === "sappers";
+  const preview = (attackerTroops: number) => previewMarchAttack({ map, state, fromId, toId, attackerTroops, licence, sappers });
   const place = territoryName(map, toId);
   const dest = state.territories.find((t) => t.territoryId === toId);
   const node = map.territories.find((t) => t.id === toId);
@@ -103,8 +135,12 @@ export function marchForecast(input: {
     };
   }
 
-  const pass = evaluateMarchPassability(map, state.activeHazards, fromId, toId, troops);
+  const pass = cardMarch(map, state, fromId, toId, troops, riding);
   const notes: string[] = [];
+  if (riding?.card === "guides") notes.push(`${CARDS.guides.name}: no bridge penalty and no ambush in the woods for this column.`);
+  if (pass.ok && "viaId" in pass && pass.viaId) {
+    notes.push(`${CARDS.forced_march.name}: the column goes by way of ${territoryName(map, pass.viaId)}.`);
+  }
   // The army's own trait first, where it changes this march.
   const mine = doctrineOf(state, you);
   const theirs = doctrineOf(state, dest.ownerId);
@@ -123,7 +159,8 @@ export function marchForecast(input: {
         : `Dense woods: keep the column under ${WOODS_AMBUSH_THRESHOLD} to avoid an ambush.`,
     );
   }
-  if (node.landmark === "star_fort") notes.push(`Star Fort: defenders fight at +${pct(STAR_FORT_BONUS_RATE)}.`);
+  if (sappers) notes.push(`${CARDS.sappers.name}: their trench and star fort count for nothing against this column.`);
+  else if (node.landmark === "star_fort") notes.push(`Star Fort: defenders fight at +${pct(STAR_FORT_BONUS_RATE)}.`);
 
   const fog = input.fogBands?.[toId];
   if (fog) {
@@ -138,9 +175,9 @@ export function marchForecast(input: {
     return { tone: "good", headline: `Claim ${place} unopposed.`, notes };
   }
 
-  const preview = previewMarchAttack({ map, state, fromId, toId, attackerTroops: troops });
-  if (!("outcome" in preview)) {
-    return { tone: "bad", headline: plainReason(preview.reason, state, fromId, toId), notes: [] };
+  const outcome = preview(troops);
+  if (!("outcome" in outcome)) {
+    return { tone: "bad", headline: plainReason(outcome.reason, state, fromId, toId), notes: [] };
   }
 
   // The smallest column that would take the place, and the smallest that would be
@@ -148,13 +185,13 @@ export function marchForecast(input: {
   let needed: number | null = null;
   let crushing: number | null = null;
   for (let n = 1; n <= input.maxTroops; n += 1) {
-    const trial = previewMarchAttack({ map, state, fromId, toId, attackerTroops: n });
+    const trial = preview(n);
     if (!("outcome" in trial)) continue;
     if (needed === null && trial.outcome === "attacker_wins") needed = n;
     if (crushing === null && trial.attacker.overwhelming) crushing = n;
     if (needed !== null && crushing !== null) break;
   }
-  if (preview.attacker.overwhelming) {
+  if (outcome.attacker.overwhelming) {
     notes.unshift(
       mine.overwhelmRatio < 2
         ? `${mine.name}: ${mine.overwhelmRatio}× their strength is overwhelming, so you lose only half as many.`
@@ -163,10 +200,12 @@ export function marchForecast(input: {
   } else if (crushing !== null) {
     notes.push(`Send ${crushing} for overwhelming force: half the losses.`);
   }
-  const caveat = `Forecast from what you can see now. Reinforcements, other marches, or digging in (+${pct(theirs.entrenchRate)}) can change it.`;
+  const caveat = sappers
+    ? "Forecast from what you can see now. Reinforcements, other marches or a card of theirs can change it."
+    : `Forecast from what you can see now. Reinforcements, other marches, a card of theirs, or digging in (+${pct(theirs.entrenchRate)}) can change it.`;
 
-  if (preview.outcome === "attacker_wins") {
-    const left = preview.attacker.troopsOut;
+  if (outcome.outcome === "attacker_wins") {
+    const left = outcome.attacker.troopsOut;
     if (needed !== null && needed < troops) notes.push(`${needed} would be enough to take it.`);
     notes.push(caveat);
     return {
@@ -181,7 +220,7 @@ export function marchForecast(input: {
       : `Even all ${input.maxTroops} available can't take it this round.`,
   );
   notes.push(caveat);
-  if (preview.outcome === "mutual_wipe") {
+  if (outcome.outcome === "mutual_wipe") {
     return {
       tone: "bad",
       headline: `Wiped out: ${place} holds with 1 survivor.`,
@@ -190,7 +229,7 @@ export function marchForecast(input: {
   }
   return {
     tone: "bad",
-    headline: `Attack fails: you lose ${preview.attacker.losses}, they keep ${preview.defender.troopsOut} of ${preview.defender.troopsOut + preview.defender.losses}.`,
+    headline: `Attack fails: you lose ${outcome.attacker.losses}, they keep ${outcome.defender.troopsOut} of ${outcome.defender.troopsOut + outcome.defender.losses}.`,
     notes,
   };
 }

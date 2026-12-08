@@ -600,6 +600,7 @@ export class AuthoritativeMatch {
           this.clock - entry.awaySince >= this.coverAfterMs,
         rating: entry.playerRef && this.ratingOf ? this.ratingOf(entry.playerRef) : null,
         cards: player?.cards ?? [],
+        ...(player?.spies ? { spies: true } : {}),
       };
     });
     return {

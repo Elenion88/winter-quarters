@@ -89,7 +89,7 @@ export interface SetupOptions {
   readonly scenarioId?: string;
   /** Campaign handicap: extra troops on every rival starting territory. */
   readonly rivalHeadStart?: number;
-  /** Cards are dealt and may be played. On by default; the tutorial plays without. */
+  /** Cards are dealt and may be played. On by default. */
   readonly cards?: boolean;
   /** The daily battle for this UTC day, and whether this is the attempt that counts. */
   readonly daily?: string;
@@ -147,7 +147,7 @@ export function createMatchSession(options: SetupOptions): MatchSession {
       ...DEFAULT_AI_MUTATORS,
       longWinter: true,
       wildernessFog: options.wildernessFog ?? true,
-      cards: options.cards ?? options.tutorial !== true,
+      cards: options.cards ?? true,
     },
   });
 
@@ -158,6 +158,8 @@ export function createMatchSession(options: SetupOptions): MatchSession {
       ...p,
       controlledBy: seat?.controlledBy === "human" ? ("human" as const) : ("bot" as const),
       faction: seat?.faction ?? p.faction,
+      // The guided battle hands the player a card to learn with.
+      ...(options.tutorial && seat?.controlledBy === "human" && state.mutators.cards ? { cards: ["levy" as const] } : {}),
     };
   });
   const headStart = options.rivalHeadStart ?? 0;

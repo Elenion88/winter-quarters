@@ -1,9 +1,9 @@
 import type { MapGraph } from "./map-graph.js";
 import type { MatchState } from "./match-state.js";
 import { ORDER_CAPS, tacticalOrderCap } from "./order-caps.js";
-import { evaluateMarchPassability } from "./passability.js";
+import { evaluateCardMarch } from "./passability.js";
 import { orderCapFor, RULES } from "./doctrine.js";
-import { CARD_NUMBERS, CARDS, cardsOn } from "./cards.js";
+import { CARD_NUMBERS, CARDS, cardsOn, licenceFor } from "./cards.js";
 import { playerHoldsCommandArsenal, reinforcementIncome } from "./reinforcements.js";
 import type { SchemaIssue } from "./schema.js";
 import type { TurnOrderPayload } from "./turn-order.js";
@@ -87,11 +87,6 @@ export function validateOrders(
     const target = CARDS[play.card].target;
     if (target === "own" && tile.ownerId !== orders.playerId) {
       issues.push({ path, message: `${CARDS[play.card].name} is played on a territory you hold` });
-    } else if (
-      target === "march" &&
-      !orders.tacticalOrders.some((order) => order.type === "march" && order.fromId === play.territoryId)
-    ) {
-      issues.push({ path, message: `${CARDS[play.card].name} goes with one of your marches` });
     } else if (target === "enemy_adjacent") {
       const reachable = map.edges.some((edge) => {
         const other = edge.fromId === play.territoryId ? edge.toId : edge.toId === play.territoryId ? edge.fromId : null;
@@ -192,12 +187,14 @@ export function validateOrders(
       });
     }
 
-    const pass = evaluateMarchPassability(
+    const pass = evaluateCardMarch(
       map,
       state.activeHazards,
       order.fromId,
       order.toId,
       order.troopCount,
+      licenceFor(plays, order.fromId),
+      (id) => state.territories.find((territory) => territory.territoryId === id)?.ownerId === orders.playerId,
     );
     if (!pass.ok) {
       issues.push({ path, message: pass.reason ?? "illegal march" });

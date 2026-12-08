@@ -238,6 +238,9 @@ export function MatchScreen(props: MatchScreenProps) {
     const before = seenHand.current;
     seenHand.current = { round: state.roundNumber, hand };
     if (!before || before.round >= state.roundNumber) return;
+    if (state.mutators.wildernessFog && state.players.find((player) => player.playerId === you)?.spies) {
+      notify("Your spies are back: the fog hides nothing from you this round.", "info");
+    }
     const old = [...before.hand];
     const fresh = hand.filter((card) => {
       const index = old.indexOf(card);

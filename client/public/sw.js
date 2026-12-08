@@ -1,4 +1,4 @@
-const CACHE = "frost-shell-v6";
+const CACHE = "frost-shell-v7";
 const SHELL = [
   "/",
   "/manifest.json",

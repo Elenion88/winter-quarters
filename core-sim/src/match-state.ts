@@ -66,6 +66,8 @@ export interface PlayerStats {
   readonly underdogCacheGranted: boolean;
   /** Cards in hand, in the order they arrived. Everyone can see them. */
   readonly cards?: readonly CardId[];
+  /** Spies were sent out last round: this round the fog hides nothing from this commander. */
+  readonly spies?: boolean;
 }
 
 export interface TerritoryState {
@@ -117,6 +119,7 @@ const PLAYER_KEYS = [
   "controlledBy",
   "underdogCacheGranted",
   "cards",
+  "spies",
 ] as const;
 const TERRITORY_KEYS = ["territoryId", "ownerId", "troopCount", "isEntrenched"] as const;
 
@@ -249,7 +252,16 @@ function parsePlayer(value: unknown, path: string, ctx: Ctx): PlayerStats | unde
       if (card !== undefined) cards.push(card);
     }
   }
-  return { playerId, faction, isEliminated, controlledBy, underdogCacheGranted, ...(cards === undefined ? {} : { cards }) };
+  const spies = record["spies"] === undefined ? undefined : readBoolean(record["spies"], `${path}.spies`, ctx);
+  return {
+    playerId,
+    faction,
+    isEliminated,
+    controlledBy,
+    underdogCacheGranted,
+    ...(cards === undefined ? {} : { cards }),
+    ...(spies === true ? { spies } : {}),
+  };
 }
 
 function parseTerritoryStates(

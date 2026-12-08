@@ -148,12 +148,13 @@ export type {
 export {
   SCOUT_MARCH_MAX,
   evaluateMarchPassability,
+  evaluateCardMarch,
   isDeepFreezeActive,
   isEdgeBlockaded,
   isFrozenRiverOpen,
   isTerritorySealed,
 } from "./passability.js";
-export type { MarchPassability } from "./passability.js";
+export type { MarchLicence, MarchPassability } from "./passability.js";
 
 export {
   BASE_REINFORCEMENT_MINIMUM,
@@ -257,6 +258,8 @@ export {
   handOf,
   isPayoutRound,
   supplyCard,
+  deckOf,
+  licenceFor,
   upcomingCard,
 } from "./cards.js";
 export type { CardDraw, CardId, CardPlay, CardRule, CardSource, CardTarget } from "./cards.js";

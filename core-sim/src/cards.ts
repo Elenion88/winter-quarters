@@ -7,9 +7,21 @@ import type { PlayerId, TerritoryId } from "./ids.js";
 import type { LandmarkType, MapGraph } from "./map-graph.js";
 import type { MatchState, PlayerStats, TerritoryState } from "./match-state.js";
 import { RULES } from "./doctrine.js";
+import type { MarchLicence } from "./passability.js";
 import { mixSeeds } from "./prng.js";
 
-export const CARD_IDS = ["levy", "sappers", "bombardment", "ambush", "redoubt", "rearguard", "guides"] as const;
+export const CARD_IDS = [
+  "levy",
+  "sappers",
+  "bombardment",
+  "ambush",
+  "redoubt",
+  "rearguard",
+  "guides",
+  "forced_march",
+  "winter_stores",
+  "spies",
+] as const;
 export type CardId = (typeof CARD_IDS)[number];
 
 /** How cards are earned. */
@@ -23,11 +35,13 @@ export interface CardPlay {
 }
 
 /** What a card's territory has to be. */
-export type CardTarget = "own" | "march" | "enemy_adjacent";
+export type CardTarget = "own" | "enemy_adjacent";
 
 export interface CardRule {
   readonly name: string;
   readonly target: CardTarget;
+  /** The card goes with the march that leaves the territory it is played on. */
+  readonly rides?: boolean;
   readonly text: string;
 }
 
@@ -51,8 +65,9 @@ export const CARDS: Readonly<Record<CardId, CardRule>> = {
   },
   sappers: {
     name: "Sappers",
-    target: "march",
-    text: "One of your marches ignores the defender's trench and star fort.",
+    target: "own",
+    rides: true,
+    text: "The march leaving this territory ignores the defender's trench and star fort.",
   },
   bombardment: {
     name: "Bombardment",
@@ -67,7 +82,7 @@ export const CARDS: Readonly<Record<CardId, CardRule>> = {
   redoubt: {
     name: "Redoubt",
     target: "own",
-    text: "One of your territories defends as a star fort this round.",
+    text: "One of your territories is dug in and defends as a star fort this round.",
   },
   rearguard: {
     name: "Rearguard",
@@ -76,16 +91,54 @@ export const CARDS: Readonly<Record<CardId, CardRule>> = {
   },
   guides: {
     name: "Guides",
-    target: "march",
-    text: "One of your marches ignores the bridge penalty and the woods ambush.",
+    target: "own",
+    rides: true,
+    text: "The march leaving this territory crosses thin river ice and blockaded sea lanes at full strength, with no bridge penalty and no woods ambush.",
+  },
+  forced_march: {
+    name: "Forced March",
+    target: "own",
+    rides: true,
+    text: "The march leaving this territory may pass through one territory you hold to reach land two steps away.",
+  },
+  winter_stores: {
+    name: "Winter Stores",
+    target: "own",
+    text: "One of your territories shrugs off the snow this round: it loses nobody to the cold and its troops may march out.",
+  },
+  spies: {
+    name: "Spies",
+    target: "own",
+    text: "Spies slip out from one of your territories: next round you see every garrison's true strength through the fog.",
   },
 };
 
+/** The cards in play at this table: nothing that the table's weather and fog make useless. */
+export function deckOf(mutators: MatchState["mutators"]): readonly CardId[] {
+  return CARD_IDS.filter(
+    (card) =>
+      (card !== "spies" || mutators.wildernessFog) &&
+      (card !== "winter_stores" || mutators.blizzards || mutators.longWinter),
+  );
+}
+
+/** What the cards a commander plays this round let a march from `fromId` do. */
+export function licenceFor(plays: readonly CardPlay[] | undefined, fromId: TerritoryId | string): MarchLicence {
+  let licence: MarchLicence = {};
+  for (const play of plays ?? []) {
+    if (play.territoryId !== fromId) continue;
+    if (play.card === "guides") licence = { ...licence, guides: true };
+    else if (play.card === "forced_march") licence = { ...licence, forcedMarch: true };
+    else if (play.card === "winter_stores") licence = { ...licence, winterStores: true };
+  }
+  return licence;
+}
+
 /** What each landmark hands out when landmarks are the source. */
 export const LANDMARK_CARDS: Readonly<Record<Exclude<LandmarkType, "none">, readonly CardId[]>> = {
-  star_fort: ["redoubt", "ambush", "rearguard"],
-  command_arsenal: ["sappers", "bombardment"],
-  harbor_port: ["levy", "guides"],
+  star_fort: ["redoubt", "ambush", "rearguard", "winter_stores"],
+  command_arsenal: ["sappers", "bombardment", "spies"],
+  harbor_port: ["levy", "guides", "forced_march"],
 };
 
 export function cardsOn(state: Pick<MatchState, "mutators">): boolean {
@@ -98,11 +151,11 @@ export function handOf(state: Pick<MatchState, "players">, playerId: PlayerId | 
 
 /**
  * The card everyone in line for one draws on `round`. Public, so it can be forecast. The
- * match seed shuffles the seven cards once and the rounds walk through that order, so the
- * same card never comes up twice within seven rounds.
+ * match seed shuffles the deck once and the rounds walk through that order, so the same
+ * card never comes up twice until the whole deck has been through.
  */
-export function supplyCard(hazardSeed: number, round: number): CardId {
-  const order = [...CARD_IDS];
+export function supplyCard(hazardSeed: number, round: number, deck: readonly CardId[] = CARD_IDS): CardId {
+  const order = [...deck];
   for (let index = order.length - 1; index > 0; index -= 1) {
     const other = mixSeeds(hazardSeed, 0xca2d, index) % (index + 1);
     [order[index], order[other]] = [order[other]!, order[index]!];
@@ -130,7 +183,7 @@ export function upcomingCard(state: Pick<MatchState, "hazardSeed" | "roundNumber
   if (!cardsOn(state) || RULES.cardSource === "landmark") return null;
   let round = state.roundNumber;
   while (!isPayoutRound(round)) round += 1;
-  return { round, card: supplyCard(state.hazardSeed, round) };
+  return { round, card: supplyCard(state.hazardSeed, round, deckOf(state.mutators)) };
 }
 
 export interface CardDraw {
@@ -154,6 +207,7 @@ export function cardDraws(input: {
   const seed = input.state.hazardSeed;
   const source = RULES.cardSource;
   if (!isPayoutRound(round, source)) return [];
+  const deck = deckOf(input.state.mutators);
   const living = input.players.filter((player) => !player.isEliminated);
   const draws: CardDraw[] = [];
   // Nobody is dealt more than a hand at once; a full hand makes room by dropping its oldest card.
@@ -166,7 +220,7 @@ export function cardDraws(input: {
   };
 
   if (source === "supply") {
-    for (const player of living) give(player.playerId, supplyCard(seed, round));
+    for (const player of living) give(player.playerId, supplyCard(seed, round, deck));
   } else if (source === "relief") {
     // Everyone draws; whoever holds the least land draws the next card in the order as well.
     const held = new Map<string, number>();
@@ -175,12 +229,12 @@ export function cardDraws(input: {
     const fewest = Math.min(...counts);
     const behind = fewest < Math.max(...counts);
     for (const player of living) {
-      give(player.playerId, supplyCard(seed, round));
-      if (behind && (held.get(player.playerId) ?? 0) === fewest) give(player.playerId, supplyCard(seed, round + 1));
+      give(player.playerId, supplyCard(seed, round, deck));
+      if (behind && (held.get(player.playerId) ?? 0) === fewest) give(player.playerId, supplyCard(seed, round + 1, deck));
     }
   } else if (source === "conquest") {
     for (const player of living) {
-      if ((input.conquests.get(player.playerId) ?? 0) >= 1) give(player.playerId, supplyCard(seed, round));
+      if ((input.conquests.get(player.playerId) ?? 0) >= 1) give(player.playerId, supplyCard(seed, round, deck));
     }
   } else if (source === "underdog") {
     const held = new Map<string, number>();
@@ -189,7 +243,7 @@ export function cardDraws(input: {
     const fewest = Math.min(...counts);
     if (fewest < Math.max(...counts)) {
       for (const player of living) {
-        if ((held.get(player.playerId) ?? 0) === fewest) give(player.playerId, supplyCard(seed, round));
+        if ((held.get(player.playerId) ?? 0) === fewest) give(player.playerId, supplyCard(seed, round, deck));
       }
     }
   } else {

@@ -171,16 +171,12 @@ export function usePlanning(input: PlanningInput): Planning {
     const kind = CARDS[armed].target;
     const owned = new Set(state.territories.filter((tile) => tile.ownerId === you).map((tile) => tile.territoryId));
     if (kind === "own") return owned;
-    if (kind === "march") {
-      for (const order of draft.tacticalOrders) if (order.type === "march") sites.add(order.fromId);
-      return sites;
-    }
     for (const edge of map.edges) {
       if (owned.has(edge.fromId) && !owned.has(edge.toId)) sites.add(edge.toId);
       if (owned.has(edge.toId) && !owned.has(edge.fromId)) sites.add(edge.fromId);
     }
     return sites;
-  }, [armed, you, state, draft.tacticalOrders, map]);
+  }, [armed, you, state, map]);
   const fromId = active && tab === "orders" ? draft.selectedFromId : null;
   const toId = fromId ? draft.pendingMarchToId : null;
 
@@ -207,19 +203,18 @@ export function usePlanning(input: PlanningInput): Planning {
     if (tab !== "orders" || !fromId || orderFor(draft, fromId)) return NO_TARGETS;
     const available = troopsAvailable(state, fromId, draft);
     if (available < 1) return NO_TARGETS;
-    for (const edge of map.edges) {
-      const other = edge.fromId === fromId ? edge.toId : edge.toId === fromId ? edge.fromId : null;
-      if (!other) continue;
-      if (!marchRoute(map, state, fromId, other, available).ok) continue;
-      const owner = state.territories.find((t) => t.territoryId === other)?.ownerId ?? null;
-      lit.set(other, owner === you ? "move" : "attack");
+    // Every territory is tried, not only the neighbours: a Forced March reaches further.
+    for (const tile of state.territories) {
+      const other = tile.territoryId;
+      if (other === fromId || !marchRoute(map, state, fromId, other, available, draft.card).ok) continue;
+      lit.set(other, tile.ownerId === you ? "move" : "attack");
     }
     return lit;
   }, [active, you, tab, draft, state, map, fromId, armed, cardSites]);
 
   const pending = useMemo((): PendingMarch | null => {
     if (!active || !you || !fromId || !toId) return null;
-    const route = marchRoute(map, state, fromId, toId, troopsAvailable(state, fromId, draft));
+    const route = marchRoute(map, state, fromId, toId, troopsAvailable(state, fromId, draft), draft.card);
     if (!route.ok) return null;
     const troops = Math.max(1, Math.min(route.cap, draft.pendingMarchTroops));
     return {
@@ -230,7 +225,7 @@ export function usePlanning(input: PlanningInput): Planning {
       troops,
       max: route.cap,
       scoutOnly: route.scoutOnly,
-      forecast: marchForecast({ map, state, you, fromId, toId, troops, maxTroops: route.cap, fogBands }),
+      forecast: marchForecast({ map, state, you, fromId, toId, troops, maxTroops: route.cap, fogBands, card: draft.card }),
     };
   }, [active, you, fromId, toId, map, state, draft, fogBands]);
 
@@ -336,17 +331,24 @@ export function usePlanning(input: PlanningInput): Planning {
         const kind = CARDS[armed].target;
         notify(
           kind === "own"
-            ? `${CARDS[armed].name} is played on one of your own territories.`
-            : kind === "march"
-              ? cardSites.size === 0
-                ? `${CARDS[armed].name} goes with a march. Order the march first, then play the card on the territory it leaves from.`
-                : `${CARDS[armed].name} goes with a march: tap the territory one of your marches leaves from.`
-              : `${CARDS[armed].name} hits a territory next to one of yours.`,
+            ? CARDS[armed].rides
+              ? `${CARDS[armed].name} goes on one of your own territories, with the march that leaves it.`
+              : `${CARDS[armed].name} is played on one of your own territories.`
+            : `${CARDS[armed].name} hits a territory next to one of yours.`,
         );
         return;
       }
       playMarchSet();
-      setDraft(playCard(draft, { card: armed, territoryId: id }));
+      const next = playCard(draft, { card: armed, territoryId: id });
+      const marching = draft.tacticalOrders.some((order) => order.type === "march" && order.fromId === id);
+      if (CARDS[armed].rides && !marching && !orderFor(draft, id)) {
+        // The card waits on its march: go straight to ordering one from here.
+        setDraft({ ...next, selectedFromId: id });
+        set({ armed: null, inspectId: null, tab: "orders" });
+        notify(`${CARDS[armed].name} is ready at ${territoryName(map, id)}. Now tap where its march goes.`);
+        return;
+      }
+      setDraft(next);
       set({ armed: null, inspectId: null });
       return;
     }
@@ -376,7 +378,7 @@ export function usePlanning(input: PlanningInput): Planning {
     }
     if (fromId && !orderFor(draft, fromId)) {
       const available = troopsAvailable(state, fromId, draft);
-      const route = marchRoute(map, state, fromId, id, available);
+      const route = marchRoute(map, state, fromId, id, available, draft.card);
       if (route.ok) {
         playMarchDrawn();
         // Switching target keeps the troop count the player already dialled in.

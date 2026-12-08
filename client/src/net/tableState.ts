@@ -45,6 +45,7 @@ export function presentTable(view: PlayerView): TablePresentation {
       controlledBy: seat.controlledBy,
       underdogCacheGranted: false,
       cards: seat.cards ?? [],
+      ...(seat.spies ? { spies: true } : {}),
     })),
     territories,
     activeHazards: view.activeHazards,
