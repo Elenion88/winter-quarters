@@ -105,11 +105,6 @@ const theCrossing = {
       ["w1", "w2", "w4", "w5", "w7"],
       ["e1", "e2", "e4", "e5", "e7"],
     ],
-    3: [
-      ["w1", "w2", "w4", "w5"],
-      ["w9", "e3", "e2", "e1"],
-      ["e10", "e7", "e8", "e9"],
-    ],
     4: [
       ["w2", "w1", "w3"],
       ["w7", "w10", "w8"],
@@ -233,17 +228,6 @@ const horseshoeBay = {
     2: [
       ["tw", "ow1", "iw1", "ow2", "iw2"],
       ["te", "oe1", "ie1", "oe2", "ie2"],
-    ],
-    3: [
-      ["ow1", "iw1", "ow2", "tw"],
-      ["oc1", "ic1", "ow4", "ic2"],
-      ["oe1", "ie1", "oe2", "te"],
-    ],
-    4: [
-      ["tw", "iw1", "ow1"],
-      ["ow3", "ow4", "oc1"],
-      ["oe2", "ie1", "ie2"],
-      ["oc3", "ic2", "oe4"],
     ],
   },
 };
@@ -522,11 +506,6 @@ const ironPass = shifted({
       ["wa", "wc", "wd", "wf", "wh"],
       ["ea", "ec", "ed", "ef", "eh"],
     ],
-    3: [
-      ["wa", "wb", "wc", "wd"],
-      ["wj", "wg", "wi", "wh"],
-      ["ea", "eb", "ec", "ed"],
-    ],
     4: [
       ["wa", "wb", "wc", "wd"],
       ["wg", "wi", "wj", "wh"],
@@ -626,11 +605,6 @@ const fourWinds = {
       ["n1", "n2", "n3", "n4"],
       ["s1", "s2", "s3", "s4"],
     ],
-    3: [
-      ["n1", "n2", "n3", "n4"],
-      ["e3", "e1", "e4", "e2"],
-      ["w2", "w1", "w4", "w3"],
-    ],
     4: [
       ["n1", "n2", "n3", "n4"],
       ["e1", "e2", "e3", "e4"],
@@ -640,4 +614,412 @@ const fourWinds = {
   },
 };
 
-export const ATLAS = [theCrossing, horseshoeBay, threeSisters, ironPass, fourWinds, greatLake];
+// ---------------------------------------------------------------------------------------
+// Shared by the maps below: local coordinates round a centre. `out` is the distance from
+// the middle of the board, `side` is clockwise across it, `deg` turns the whole thing.
+// ---------------------------------------------------------------------------------------
+
+const around = (cx, cy) => (deg, out, side = 0) => spin([cx + side, cy - out], cx, cy, deg);
+
+// ---------------------------------------------------------------------------------------
+// Five Fingers: five peninsulas off one palm, with a rock between each pair of fingertips.
+// ---------------------------------------------------------------------------------------
+
+const FF = { cx: 6.9, cy: 6.9 };
+const finger = around(FF.cx, FF.cy);
+const fingers = [
+  [0, "a", "thumb", ["Thumb Root", "Thumb Wood", "Thumb Point"], "Wrist Market"],
+  [72, "b", "pointer", ["Pointer Root", "Pointer Wood", "Pointer Head"], "East Common"],
+  [144, "c", "long", ["Long Root", "Long Wood", "Long Ness"], "South Common"],
+  [216, "d", "ring", ["Ring Root", "Ring Wood", "Ring Head"], "West Common"],
+  [288, "e", "little", ["Little Root", "Little Wood", "Little Point"], "North Common"],
+];
+const fingerSites = [];
+const fingerLand = [{ blob: [[FF.cx, FF.cy, 2.25]] }];
+const fingerLanes = [];
+fingers.forEach(([deg, p, region, names, common], i) => {
+  const plan = [
+    [3.1, "plains"],
+    [4.2, "woods"],
+    [5.3, "mountain"],
+  ];
+  plan.forEach(([out, terrain], k) => {
+    const [x, y] = finger(deg, out);
+    fingerSites.push(site(`${p}${k + 1}`, names[k], region, x, y, terrain));
+  });
+  const [px, py] = finger(deg, 1.5);
+  fingerSites.push(site(`${p}0`, common, "palm", px, py, "plains"));
+  fingerLand.push({ blob: [[...finger(deg, 2.4), 1.0], [...finger(deg, 5.2), 1.0]] });
+  const next = fingers[(i + 1) % fingers.length][1];
+  const rock = `r${i + 1}`;
+  const [rx, ry] = finger(deg + 36, 5.75);
+  const fort = i % 2 === 1;
+  fingerSites.push(site(rock, ["Gull Rock", "Castle Rock", "Seal Rock", "Beacon Rock", "Tern Rock"][i], "palm", rx, ry, fort ? "mountain" : "marsh", fort ? "star_fort" : "harbor_port"));
+  fingerLand.push({ blob: [[rx, ry, 0.76]] });
+  fingerLanes.push([`${p}3`, rock], [rock, `${next}3`]);
+});
+
+const fiveFingers = {
+  id: "five-fingers",
+  name: "Five Fingers",
+  size: [13.8, 13.8],
+  symmetry: { turns: 5, cx: FF.cx, cy: FF.cy, flip: true },
+  coast: 0.12,
+  land: fingerLand,
+  regions: [
+    ["thumb", "The Thumb", 2],
+    ["pointer", "The Pointer", 2],
+    ["long", "The Long Finger", 2],
+    ["ring", "The Ring Finger", 2],
+    ["little", "The Little Finger", 2],
+    ["palm", "The Palm and the Rocks", 4],
+  ],
+  sites: [...fingerSites, site("hub", "The Armoury", "palm", FF.cx, FF.cy, "plains", "command_arsenal")],
+  lanes: fingerLanes,
+  spawns: {
+    2: [
+      ["a1", "a2", "a3"],
+      ["c1", "c2", "c3"],
+    ],
+    3: [
+      ["a1", "a2", "a3"],
+      ["c1", "c2", "c3"],
+      ["d1", "d2", "d3"],
+    ],
+    4: [
+      ["a1", "a2", "a3"],
+      ["b1", "b2", "b3"],
+      ["c1", "c2", "c3"],
+      ["d1", "d2", "d3"],
+    ],
+    5: [
+      ["a1", "a2", "a3"],
+      ["b1", "b2", "b3"],
+      ["c1", "c2", "c3"],
+      ["d1", "d2", "d3"],
+      ["e1", "e2", "e3"],
+    ],
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+// The Wheel: one round country cut into quarters by four rivers. The only ways from one
+// quarter to the next are the fort at the hub and the marches on the rim.
+// ---------------------------------------------------------------------------------------
+
+const WH = { cx: 6.1, cy: 6.1 };
+const spoke = around(WH.cx, WH.cy);
+const quarters = [
+  [0, "n", "north", ["Northgate", "Hare Wood", "Fox Wood", "Cold Shore", "Whale Shore"]],
+  [90, "e", "east", ["Eastgate", "Lark Wood", "Dove Wood", "Amber Shore", "Pearl Shore"]],
+  [180, "s", "south", ["Southgate", "Vine Wood", "Olive Wood", "Sand Shore", "Coral Shore"]],
+  [270, "w", "west", ["Westgate", "Owl Wood", "Bat Wood", "Storm Shore", "Wreck Shore"]],
+];
+const wheelSites = [];
+const wheelRivers = [];
+const wheelFords = [];
+quarters.forEach(([deg, p, region, names], i) => {
+  const plan = [
+    [1.95, 0, "plains"],
+    [3.05, -1.05, "woods"],
+    [3.05, 1.05, "woods"],
+    [4.25, -1.0, "plains"],
+    [4.25, 1.0, "mountain"],
+  ];
+  plan.forEach(([out, side, terrain], k) => {
+    const [x, y] = spoke(deg, out, side);
+    wheelSites.push(site(`${p}${k + 1}`, names[k], region, x, y, terrain));
+  });
+  wheelRivers.push({
+    freeze: false,
+    path: [
+      [...spoke(deg + 45, 0.95), 0.2],
+      [...spoke(deg + 45, 2.2), 0.26],
+      [...spoke(deg + 45, 3.3), 0.3],
+      [...spoke(deg + 45, 4.1), 0.3],
+    ],
+  });
+  const harbour = i % 2 === 0;
+  const [mx, my] = spoke(deg + 45, 4.95);
+  wheelSites.push(site(`m${i + 1}`, ["Saltmarch", "Ironmarch", "Fishmarch", "Coalmarch"][i], "marches", mx, my, harbour ? "marsh" : "plains", harbour ? "harbor_port" : "command_arsenal"));
+  wheelFords.push([`${p}1`, `${quarters[(i + 1) % 4][1]}1`]);
+});
+
+const theWheel = {
+  id: "the-wheel",
+  name: "The Wheel",
+  size: [12.2, 12.2],
+  symmetry: { turns: 4, cx: WH.cx, cy: WH.cy, flip: true },
+  coast: 0.12,
+  land: [{ blob: [[WH.cx, WH.cy, 5.3]] }],
+  rivers: wheelRivers,
+  regions: [
+    ["north", "North Quarter", 3],
+    ["east", "East Quarter", 3],
+    ["south", "South Quarter", 3],
+    ["west", "West Quarter", 3],
+    ["marches", "The Hub and the Marches", 4],
+  ],
+  sites: [...wheelSites, site("hub", "Fort Axle", "marches", WH.cx, WH.cy, "plains", "star_fort")],
+  fords: wheelFords,
+  spawns: {
+    2: [
+      ["n2", "n3", "n4", "n5"],
+      ["s2", "s3", "s4", "s5"],
+    ],
+    3: [
+      ["n2", "n3", "n4", "n5"],
+      ["e2", "e3", "e4", "e5"],
+      ["w2", "w3", "w4", "w5"],
+    ],
+    4: [
+      ["n2", "n3", "n4", "n5"],
+      ["e2", "e3", "e4", "e5"],
+      ["s2", "s3", "s4", "s5"],
+      ["w2", "w3", "w4", "w5"],
+    ],
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+// The Skerries: six home islands in a ring, an islet between each pair, a ring of rocks
+// inside them and one fort in the middle. Everything is reached by boat.
+// ---------------------------------------------------------------------------------------
+
+const SK = { cx: 6.8, cy: 6.8 };
+const skerry = around(SK.cx, SK.cy);
+const homes = [
+  [0, "a", "north", ["Auk Landing", "Auk Head", "Auk Fell"], "Petrel Rock"],
+  [60, "b", "north", ["Brant Landing", "Brant Head", "Brant Fell"], "Skua Rock"],
+  [120, "c", "east", ["Crane Landing", "Crane Head", "Crane Fell"], "Diver Rock"],
+  [180, "d", "east", ["Dunlin Landing", "Dunlin Head", "Dunlin Fell"], "Shag Rock"],
+  [240, "e", "west", ["Eider Landing", "Eider Head", "Eider Fell"], "Gannet Rock"],
+  [300, "f", "west", ["Fulmar Landing", "Fulmar Head", "Fulmar Fell"], "Puffin Rock"],
+];
+const skerrySites = [];
+const skerryLand = [{ blob: [[SK.cx, SK.cy, 0.85]] }];
+const skerryLanes = [];
+homes.forEach(([deg, p, region, names, rockName], i) => {
+  const plan = [
+    [4.45, 0, "plains"],
+    [5.4, -0.68, "woods"],
+    [5.4, 0.68, "mountain"],
+  ];
+  plan.forEach(([out, side, terrain], k) => {
+    const [x, y] = skerry(deg, out, side);
+    skerrySites.push(site(`${p}${k + 1}`, names[k], region, x, y, terrain));
+  });
+  skerryLand.push({ blob: [[...skerry(deg, 5.0), 1.3]] });
+  const [qx, qy] = skerry(deg, 2.45);
+  skerrySites.push(site(`${p}0`, rockName, "rocks", qx, qy, "marsh"));
+  skerryLand.push({ blob: [[qx, qy, 0.74]] });
+  const next = homes[(i + 1) % homes.length][1];
+  const harbour = i % 2 === 0;
+  const [kx, ky] = skerry(deg + 30, 5.35);
+  skerrySites.push(site(`k${i + 1}`, ["Herring Holm", "Powder Holm", "Cod Holm", "Shot Holm", "Ling Holm", "Flint Holm"][i], "holms", kx, ky, harbour ? "marsh" : "plains", harbour ? "harbor_port" : "command_arsenal"));
+  skerryLand.push({ blob: [[kx, ky, 0.74]] });
+  skerryLanes.push([`${p}1`, `${p}0`], [`${p}0`, "keep"], [`${p}0`, `${next}0`], [`${p}3`, `k${i + 1}`], [`k${i + 1}`, `${next}2`]);
+});
+
+const theSkerries = {
+  id: "the-skerries",
+  name: "The Skerries",
+  size: [13.6, 13.6],
+  symmetry: { turns: 6, cx: SK.cx, cy: SK.cy, flip: true },
+  coast: 0.11,
+  land: skerryLand,
+  regions: [
+    ["north", "North Isles", 3],
+    ["east", "East Isles", 3],
+    ["west", "West Isles", 3],
+    ["rocks", "The Inner Rocks", 4],
+    ["holms", "The Holms", 3],
+  ],
+  sites: [...skerrySites, site("keep", "Kittiwake Keep", "rocks", SK.cx, SK.cy, "mountain", "star_fort")],
+  lanes: skerryLanes,
+  spawns: {
+    2: [
+      ["a1", "a2", "a3"],
+      ["d1", "d2", "d3"],
+    ],
+    3: [
+      ["a1", "a2", "a3"],
+      ["c1", "c2", "c3"],
+      ["e1", "e2", "e3"],
+    ],
+    4: [
+      ["a1", "a2", "a3"],
+      ["b1", "b2", "b3"],
+      ["d1", "d2", "d3"],
+      ["e1", "e2", "e3"],
+    ],
+    6: [
+      ["a1", "a2", "a3"],
+      ["b1", "b2", "b3"],
+      ["c1", "c2", "c3"],
+      ["d1", "d2", "d3"],
+      ["e1", "e2", "e3"],
+      ["f1", "f2", "f3"],
+    ],
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+// The Causeway: two long islands facing each other over a strait, and three stepping
+// stones between them. Each island has a west end, an east end and a cape behind.
+// ---------------------------------------------------------------------------------------
+
+const CW = { cx: 5.8, cy: 5.1 };
+const causewayNorth = [
+  site("nw1", "Wick Sands", "northwest", 2.2, 3.0, "marsh"),
+  site("nw2", "Wick Fields", "northwest", 3.95, 3.0, "plains"),
+  site("nw3", "Wick Wood", "northwest", 3.0, 1.8, "woods"),
+  site("nc1", "Midford", "capes", 5.8, 3.0, "plains"),
+  site("nc2", "Rook Wood", "capes", 4.8, 1.75, "woods"),
+  site("nc3", "Crow Wood", "capes", 6.8, 1.75, "woods"),
+  site("nc4", "North Foreland", "capes", 5.8, 0.85, "mountain", "command_arsenal"),
+  site("ne1", "Thorpe Fields", "northeast", 7.65, 3.0, "plains"),
+  site("ne2", "Thorpe Sands", "northeast", 9.4, 3.0, "marsh"),
+  site("ne3", "Thorpe Wood", "northeast", 8.6, 1.8, "woods"),
+];
+const causewaySouth = turned(causewayNorth, CW.cx, CW.cy, {
+  nw1: ["se1", "Holt Sands", "southeast"],
+  nw2: ["se2", "Holt Fields", "southeast"],
+  nw3: ["se3", "Holt Wood", "southeast"],
+  nc1: ["sc1", "Lowford", "capes"],
+  nc2: ["sc2", "Kite Wood", "capes"],
+  nc3: ["sc3", "Hawk Wood", "capes"],
+  nc4: ["sc4", "South Foreland", "capes"],
+  ne1: ["sw1", "Combe Fields", "southwest"],
+  ne2: ["sw2", "Combe Sands", "southwest"],
+  ne3: ["sw3", "Combe Wood", "southwest"],
+});
+
+const theCauseway = {
+  id: "the-causeway",
+  name: "The Causeway",
+  size: [11.6, 10.2],
+  symmetry: { turns: 2, cx: CW.cx, cy: CW.cy, flip: true },
+  coast: 0.12,
+  land: [
+    { blob: [[2.5, 2.4, 1.4], [9.1, 2.4, 1.4]] },
+    { blob: [[5.8, 1.3, 1.0]] },
+    { blob: [[2.5, 7.8, 1.4], [9.1, 7.8, 1.4]] },
+    { blob: [[5.8, 8.9, 1.0]] },
+    { blob: [[2.2, 5.1, 0.74]] },
+    { blob: [[5.8, 5.1, 0.8]] },
+    { blob: [[9.4, 5.1, 0.74]] },
+  ],
+  regions: [
+    ["northwest", "Wick", 2],
+    ["northeast", "Thorpe", 2],
+    ["southwest", "Combe", 2],
+    ["southeast", "Holt", 2],
+    ["capes", "The Forelands", 4],
+    ["strait", "The Stepping Stones", 3],
+  ],
+  sites: [
+    ...causewayNorth,
+    site("stw", "West Stone", "strait", 2.2, 5.1, "marsh", "harbor_port"),
+    site("stc", "Fort Halfway", "strait", 5.8, 5.1, "mountain", "star_fort"),
+    site("ste", "East Stone", "strait", 9.4, 5.1, "marsh", "harbor_port"),
+    ...causewaySouth,
+  ],
+  lanes: [
+    ["nw1", "stw"],
+    ["stw", "sw2"],
+    ["nc1", "stc"],
+    ["stc", "sc1"],
+    ["ne2", "ste"],
+    ["ste", "se1"],
+  ],
+  spawns: {
+    2: [
+      ["nw2", "nc1", "ne1", "nc2", "nc3"],
+      ["se2", "sc1", "sw1", "sc2", "sc3"],
+    ],
+    3: [
+      ["nw1", "nw2", "nw3"],
+      ["ne1", "ne2", "ne3"],
+      ["sc1", "sc2", "sc3"],
+    ],
+    4: [
+      ["nw1", "nw2", "nw3"],
+      ["ne1", "ne2", "ne3"],
+      ["se1", "se2", "se3"],
+      ["sw1", "sw2", "sw3"],
+    ],
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+// The Trident: three broad headlands off one fort, a bay between each pair and an islet
+// in every bay.
+// ---------------------------------------------------------------------------------------
+
+const TR = { cx: 6.6, cy: 6.9 };
+const prong = around(TR.cx, TR.cy);
+const prongs = [
+  [0, "a", "north", ["Ashby", "Ash Wood", "Ash Fell", "Ash Strand", "Ash Cliffs", "Ash Point"], "Winter Bay", "Bay Common"],
+  [120, "b", "east", ["Birchby", "Birch Wood", "Birch Fell", "Birch Strand", "Birch Cliffs", "Birch Point"], "Summer Bay", "Mill Common"],
+  [240, "c", "west", ["Cedarby", "Cedar Wood", "Cedar Fell", "Cedar Strand", "Cedar Cliffs", "Cedar Point"], "Autumn Bay", "Fair Common"],
+];
+const prongSites = [];
+const prongLand = [{ blob: [[TR.cx, TR.cy, 2.3]] }];
+const prongLanes = [];
+prongs.forEach(([deg, p, region, names, bay, common], i) => {
+  const plan = [
+    [2.35, 0, "plains", "none"],
+    [3.7, -0.95, "woods", "none"],
+    [3.7, 0.75, "mountain", "none"],
+    [4.95, -0.75, "marsh", "none"],
+    [4.95, 0.95, "plains", "none"],
+    [5.95, 0, "mountain", "command_arsenal"],
+  ];
+  plan.forEach(([out, side, terrain, landmark], k) => {
+    const [x, y] = prong(deg, out, side);
+    prongSites.push(site(`${p}${k + 1}`, names[k], region, x, y, terrain, landmark));
+  });
+  prongLand.push({ blob: [[...prong(deg, 2.4), 1.25], [...prong(deg, 4.7), 1.55]] });
+  prongLand.push({ blob: [[...prong(deg, 5.9), 0.95]] });
+  const [cx, cy] = prong(deg + 60, 1.7);
+  prongSites.push(site(`${p}0`, common, "heart", cx, cy, "plains"));
+  const next = prongs[(i + 1) % prongs.length][1];
+  const [bx, by] = prong(deg + 60, 4.4);
+  prongSites.push(site(`i${i + 1}`, `${bay} Isle`, "bays", bx, by, "marsh", "harbor_port"));
+  prongLand.push({ blob: [[bx, by, 0.76]] });
+  prongLanes.push([`${p}5`, `i${i + 1}`], [`i${i + 1}`, `${next}4`]);
+});
+
+const theTrident = {
+  id: "the-trident",
+  name: "The Trident",
+  size: [13.2, 13.4],
+  symmetry: { turns: 3, cx: TR.cx, cy: TR.cy, flip: true },
+  coast: 0.13,
+  land: prongLand,
+  regions: [
+    ["north", "Ash Head", 4],
+    ["east", "Birch Head", 4],
+    ["west", "Cedar Head", 4],
+    ["heart", "The Heart", 3],
+    ["bays", "The Bay Isles", 3],
+  ],
+  sites: [...prongSites, site("fort", "Fort Tine", "heart", TR.cx, TR.cy, "plains", "star_fort")],
+  lanes: prongLanes,
+  spawns: {
+    2: [
+      ["a2", "a3", "a4", "a5"],
+      ["b2", "b3", "b4", "b5"],
+    ],
+    3: [
+      ["a2", "a3", "a4", "a5"],
+      ["b2", "b3", "b4", "b5"],
+      ["c2", "c3", "c4", "c5"],
+    ],
+  },
+};
+
+export const NEW_ATLAS = [fiveFingers, theWheel, theSkerries, theCauseway, theTrident];
+
+export const ATLAS = [theCrossing, horseshoeBay, threeSisters, ironPass, fourWinds, greatLake, ...NEW_ATLAS];

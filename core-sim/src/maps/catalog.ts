@@ -4,6 +4,11 @@ import horseshoeBay from "../../maps/horseshoe-bay.json" with { type: "json" };
 import ironPass from "../../maps/iron-pass.json" with { type: "json" };
 import theCrossing from "../../maps/the-crossing.json" with { type: "json" };
 import threeSisters from "../../maps/three-sisters.json" with { type: "json" };
+import fiveFingers from "../../maps/five-fingers.json" with { type: "json" };
+import theWheel from "../../maps/the-wheel.json" with { type: "json" };
+import theSkerries from "../../maps/the-skerries.json" with { type: "json" };
+import theCauseway from "../../maps/the-causeway.json" with { type: "json" };
+import theTrident from "../../maps/the-trident.json" with { type: "json" };
 import type { MapGraph } from "../map-graph.js";
 import { parseMapGraph } from "../map-graph.js";
 
@@ -15,6 +20,11 @@ export const CURATED_MAP_IDS = [
   "iron-pass",
   "four-winds",
   "great-lake",
+  "five-fingers",
+  "the-wheel",
+  "the-skerries",
+  "the-causeway",
+  "the-trident",
 ] as const;
 
 export type CuratedMapId = (typeof CURATED_MAP_IDS)[number];
@@ -26,6 +36,11 @@ const RAW_CURATED_MAPS: Record<CuratedMapId, unknown> = {
   "iron-pass": ironPass,
   "four-winds": fourWinds,
   "great-lake": greatLake,
+  "five-fingers": fiveFingers,
+  "the-wheel": theWheel,
+  "the-skerries": theSkerries,
+  "the-causeway": theCauseway,
+  "the-trident": theTrident,
 };
 
 export function getRawCuratedMap(id: CuratedMapId): unknown {

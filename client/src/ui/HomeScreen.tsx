@@ -35,6 +35,11 @@ const MAP_BLURBS: Record<CuratedMapId, string> = {
   "iron-pass": "Two countries joined by a single mountain road. Hold it, or sail around.",
   "four-winds": "Four capes round one fort, with a key between each pair. Made for four.",
   "great-lake": "A ring of country round an inland sea, cut in three by its rivers. Seats six.",
+  "five-fingers": "Five peninsulas off one palm, with a rock between each pair of fingertips. Seats five.",
+  "the-wheel": "One round country cut in quarters by rivers. Cross at the fort in the hub or along the rim.",
+  "the-skerries": "Six home islands, a ring of rocks and one keep. Everything goes by boat. Seats six.",
+  "the-causeway": "Two long islands facing each other over a strait, with three stepping stones between.",
+  "the-trident": "Three broad headlands off one fort, and an islet in every bay. Made for three.",
 };
 
 const SKILLS: Record<AiDifficulty, { readonly title: string; readonly blurb: string }> = {

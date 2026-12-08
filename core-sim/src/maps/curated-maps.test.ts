@@ -28,8 +28,8 @@ function pointInPolygon(
 
 describe("curated launch maps", () => {
   it("offers the painted maps and keeps the first boards loadable", () => {
-    expect([...CURATED_MAP_IDS]).toEqual(["the-crossing", "horseshoe-bay", "three-sisters", "iron-pass", "four-winds", "great-lake"]);
-    expect(loadAllCuratedMaps()).toHaveLength(6);
+    expect([...CURATED_MAP_IDS]).toEqual(["the-crossing", "horseshoe-bay", "three-sisters", "iron-pass", "four-winds", "great-lake", "five-fingers", "the-wheel", "the-skerries", "the-causeway", "the-trident"]);
+    expect(loadAllCuratedMaps()).toHaveLength(11);
     for (const id of LEGACY_MAP_IDS) expect(loadLegacyMap(id).id).toBe(id);
   });
 

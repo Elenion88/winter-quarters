@@ -15,6 +15,11 @@ const MAP_NAMES: Record<string, string> = {
   "iron-pass": "Iron Pass",
   "four-winds": "Four Winds",
   "great-lake": "Great Lake",
+  "five-fingers": "Five Fingers",
+  "the-wheel": "The Wheel",
+  "the-skerries": "The Skerries",
+  "the-causeway": "The Causeway",
+  "the-trident": "The Trident",
 };
 
 function when(at: number): string {
