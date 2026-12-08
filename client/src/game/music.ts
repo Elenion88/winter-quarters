@@ -1003,6 +1003,33 @@ function claimSong(): { day: string; n: number } {
   return { day, n };
 }
 
+const VOLUME_KEY = "frost-music-volume";
+let musicVolume = readVolume();
+
+function readVolume(): number {
+  try {
+    const saved = Number(localStorage.getItem(VOLUME_KEY) ?? "1");
+    return Number.isFinite(saved) ? Math.min(1, Math.max(0, saved)) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+/** The player's own music level, 0 to 1, on top of the mix level. */
+export function getMusicVolume(): number {
+  return musicVolume;
+}
+
+export function setMusicVolume(value: number): void {
+  musicVolume = Math.min(1, Math.max(0, value));
+  try {
+    localStorage.setItem(VOLUME_KEY, String(musicVolume));
+  } catch {
+    /* ignore quota / private mode */
+  }
+  apply();
+}
+
 export function isMusicOn(): boolean {
   return musicOn;
 }
@@ -1027,7 +1054,7 @@ function apply(): void {
   const bus = audioBus();
   if (!bus) return;
   const playing = musicOn && !isMuted() && !hidden();
-  score.out.gain.setTargetAtTime(playing ? MUSIC_LEVEL : 0, bus.ac.currentTime, 0.25);
+  score.out.gain.setTargetAtTime(playing ? MUSIC_LEVEL * musicVolume * musicVolume : 0, bus.ac.currentTime, 0.1);
   wind.set(storm, !isMuted() && !hidden());
 }
 

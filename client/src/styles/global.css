@@ -4499,3 +4499,25 @@ p.honour.down span {
     animation: none;
   }
 }
+
+/* Music volume in the match menu */
+.menu-volume {
+  display: grid;
+  grid-template-columns: auto 1fr 3.2em;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 10px;
+  font-size: 0.85rem;
+  opacity: 0.9;
+}
+.menu-volume input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  accent-color: var(--gold);
+  touch-action: pan-x;
+}
+.menu-volume-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

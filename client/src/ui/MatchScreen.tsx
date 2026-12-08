@@ -35,7 +35,7 @@ import {
   toggleMute,
 } from "../game/feedback";
 import { pulse } from "../game/haptics";
-import { isMusicOn, refreshAudio, setMood, setMusicOn, setStorm } from "../game/music";
+import { getMusicVolume, isMusicOn, refreshAudio, setMood, setMusicOn, setMusicVolume, setStorm } from "../game/music";
 import type { OrderDraft } from "../game/orderDraft";
 import { boardAt, entrenchedSoFar, eventTerritories, type Board } from "../game/replayBoard";
 import { usePlanning } from "../game/usePlanning";
@@ -159,6 +159,7 @@ export function MatchScreen(props: MatchScreenProps) {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [muted, setMuted] = useState(isMuted);
   const [music, setMusic] = useState(isMusicOn);
+  const [musicVolume, setMusicVolumeState] = useState(getMusicVolume);
   const [effects, setEffects] = useState(effectsOn);
   const [shapes, setShapes] = useState(shapesOn);
   const notifications = props.notifications;
@@ -814,6 +815,25 @@ export function MatchScreen(props: MatchScreenProps) {
           >
             <Icon name="music" /> Music: {muted || !music ? "off" : "on"}
           </button>
+          {!muted && music && (
+            <label className="menu-volume">
+              <span>Music volume</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(musicVolume * 100)}
+                aria-label="Music volume"
+                onChange={(event) => {
+                  const next = Number(event.target.value) / 100;
+                  setMusicVolume(next);
+                  setMusicVolumeState(next);
+                }}
+              />
+              <span className="menu-volume-value">{Math.round(musicVolume * 100)}%</span>
+            </label>
+          )}
           <button
             type="button"
             className="menu-item"
