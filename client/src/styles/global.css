@@ -4521,3 +4521,65 @@ p.honour.down span {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* Control Points: shown once they are about to decide the war */
+.pill-pts {
+  padding-left: 5px;
+  border-left: 1px solid var(--line-strong);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+}
+.standing-sub .pts.hot {
+  color: var(--gold);
+  font-weight: 700;
+}
+.round-banner small {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.42em;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  opacity: 0.9;
+}
+.points-breakdown {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid rgba(227, 183, 82, 0.35);
+  border-radius: var(--radius);
+  background: rgba(227, 183, 82, 0.07);
+  font-size: 14px;
+}
+.points-breakdown .points-rule {
+  margin: 0 0 6px;
+  color: var(--ink-dim);
+  font-size: 13px;
+}
+.points-breakdown ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.points-breakdown li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.points-breakdown li .swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.points-breakdown li.top {
+  color: var(--gold);
+}
+.round-banner.long {
+  animation-duration: 3.2s;
+}
+.round-banner span {
+  text-align: center;
+}

@@ -1,6 +1,7 @@
 import {
   BLIZZARD_MAX_TERRITORIES,
   BLIZZARD_MIN_TERRITORIES,
+  LONG_WINTER_END_ROUND,
   LONG_WINTER_START_ROUND,
 } from "./hazards.js";
 import type { EdgeRef, Hazard } from "./hazards.js";
@@ -144,25 +145,31 @@ function generateSeaBlockade(
   return { kind: "sea_blockade", edges: Object.freeze(blocked) };
 }
 
+/** Share of the map the Long Winter has sealed in its first round, and by its last. */
+export const LONG_WINTER_FIRST_SHARE = 0.12;
+export const LONG_WINTER_LAST_SHARE = 0.4;
+
+/** How many territories the Long Winter seals in a round: a few more each round, never most of the map. */
+export function longWinterSealedCount(territoryCount: number, roundNumber: number): number {
+  if (roundNumber < LONG_WINTER_START_ROUND) return 0;
+  const span = Math.max(1, LONG_WINTER_END_ROUND - LONG_WINTER_START_ROUND);
+  const t = Math.min(1, (roundNumber - LONG_WINTER_START_ROUND) / span);
+  const share = LONG_WINTER_FIRST_SHARE + (LONG_WINTER_LAST_SHARE - LONG_WINTER_FIRST_SHARE) * t;
+  return Math.max(1, Math.round(territoryCount * share));
+}
+
 /**
- * Freeze outer rings inward on R12 / R14 / R16.
- * The innermost (central Landmark) ring stays playable through the end of Round 16
- * so the map never fully seals into a soft-lock.
+ * The cold creeps in from the edge of the map: a few more territories every round from
+ * round 12, farthest from the centre first, and never more than two fifths of the map.
+ * Sealing whole rings froze 21 of 25 territories by round 14 and left nothing to play for.
  */
 function generateLongWinter(map: MapGraph, roundNumber: number): Hazard | undefined {
   const rings = computeOuterRings(map);
-  // rings[0] = outermost … rings[last] = central Landmark ring.
-  const freezable = Math.max(0, rings.length - 1);
-  if (freezable === 0) return undefined;
-
-  const depth = Math.floor((roundNumber - LONG_WINTER_START_ROUND) / BLIZZARD_DRIFT_ROUNDS);
-  const cappedDepth = Math.min(depth, freezable - 1);
-  const ids: TerritoryId[] = [];
-  for (let ring = 0; ring <= cappedDepth; ring += 1) {
-    const band = rings[ring];
-    if (band !== undefined) ids.push(...band);
-  }
-  if (ids.length === 0) return undefined;
+  // rings[0] = outermost … rings[last] = the centre, which never freezes.
+  const outer = rings.slice(0, -1).flat();
+  const count = Math.min(outer.length, longWinterSealedCount(map.territories.length, roundNumber));
+  if (count === 0) return undefined;
+  const ids = outer.slice(0, count);
   ids.sort(compareId);
   return { kind: "long_winter", territoryIds: Object.freeze(ids) };
 }

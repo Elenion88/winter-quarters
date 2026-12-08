@@ -35,6 +35,7 @@ import {
   toggleMute,
 } from "../game/feedback";
 import { pulse } from "../game/haptics";
+import { getEffectsVolume, setEffectsVolume } from "../game/feedback";
 import { getMusicVolume, isMusicOn, refreshAudio, setMood, setMusicOn, setMusicVolume, setStorm } from "../game/music";
 import type { OrderDraft } from "../game/orderDraft";
 import { boardAt, entrenchedSoFar, eventTerritories, type Board } from "../game/replayBoard";
@@ -160,6 +161,7 @@ export function MatchScreen(props: MatchScreenProps) {
   const [muted, setMuted] = useState(isMuted);
   const [music, setMusic] = useState(isMusicOn);
   const [musicVolume, setMusicVolumeState] = useState(getMusicVolume);
+  const [effectsVolume, setEffectsVolumeState] = useState(getEffectsVolume);
   const [effects, setEffects] = useState(effectsOn);
   const [shapes, setShapes] = useState(shapesOn);
   const notifications = props.notifications;
@@ -662,8 +664,17 @@ export function MatchScreen(props: MatchScreenProps) {
         )}
         <ToastStack toaster={toaster} />
         {banner > 0 && mode === "planning" && banner === state.roundNumber && (
-          <div className="round-banner" key={banner} aria-hidden="true">
-            <span>{round.roundsLeft === 0 ? "Final round" : `Round ${banner}`}</span>
+          <div className={goal.pointsNear ? "round-banner long" : "round-banner"} key={banner} aria-hidden="true">
+            <span>
+              {round.roundsLeft === 0 ? "Final round" : `Round ${banner}`}
+              {goal.pointsNear && goal.pointsRound !== null && (
+                <small>
+                  {banner >= goal.pointsRound
+                    ? "Most points wins when this round ends"
+                    : `Most points wins after round ${goal.pointsRound}`}
+                </small>
+              )}
+            </span>
           </div>
         )}
         {stamp > 0 && (
@@ -804,6 +815,26 @@ export function MatchScreen(props: MatchScreenProps) {
           >
             <Icon name={muted ? "mute" : "sound"} /> Sound: {muted ? "off" : "on"}
           </button>
+          {!muted && (
+            <label className="menu-volume">
+              <span>Effects volume</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(effectsVolume * 100)}
+                aria-label="Effects volume"
+                onChange={(event) => {
+                  const next = Number(event.target.value) / 100;
+                  setEffectsVolume(next);
+                  setEffectsVolumeState(next);
+                  playWoodClick();
+                }}
+              />
+              <span className="menu-volume-value">{Math.round(effectsVolume * 100)}%</span>
+            </label>
+          )}
           <button
             type="button"
             className="menu-item"

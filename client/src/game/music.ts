@@ -15,7 +15,7 @@
  * sound switch; the score has its own switch, saved under `frost-music`.
  */
 
-import { audioBus, isMuted } from "./feedback";
+import { audioBus, effectsBus, isMuted } from "./feedback";
 
 export type Mood = "menu" | "planning" | "replay" | "victory" | "defeat";
 
@@ -1094,7 +1094,7 @@ function start(): void {
   const bus = audioBus();
   if (!bus) return;
   score = new Score(bus.ac, bus.out);
-  wind = new Wind(bus.ac, bus.out);
+  wind = new Wind(bus.ac, effectsBus() ?? bus.out);
   score.mix(mood, bus.ac.currentTime, 0.1);
   apply();
   tick();

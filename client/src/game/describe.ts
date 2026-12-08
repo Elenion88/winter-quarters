@@ -84,6 +84,17 @@ export interface VictoryGoal {
   /** What each standing is measured in for the progress bar. */
   readonly unit: "territories" | "landmarks";
   readonly target: number;
+  /** The round after which Control Points can decide the war, or null when they never do. */
+  readonly pointsRound: number | null;
+  /** That round is two rounds away or nearer: the scoreboard shows points. */
+  readonly pointsNear: boolean;
+}
+
+/** "13 territories + 3 landmarks × 3 = 22 points": how a Control Point score is made up. */
+export function pointsSum(row: Pick<Standing, "territories" | "landmarks" | "points">): string {
+  const land = `${row.territories} ${row.territories === 1 ? "territory" : "territories"}`;
+  const marks = row.landmarks > 0 ? ` + ${row.landmarks} ${row.landmarks === 1 ? "landmark" : "landmarks"} × 3` : "";
+  return `${land}${marks} = ${row.points} ${row.points === 1 ? "point" : "points"}`;
 }
 
 export function victoryGoal(map: MapGraph, state: MatchState): VictoryGoal {
@@ -91,9 +102,14 @@ export function victoryGoal(map: MapGraph, state: MatchState): VictoryGoal {
   const notes: string[] = [];
   if (state.mutators.longWinter) {
     notes.push(
-      `From round ${LONG_WINTER_START_ROUND} the Long Winter seals the outer territories. Round ${LONG_WINTER_END_ROUND} is the last: the most Control Points wins (1 per territory, 3 per landmark).`,
+      `From round ${LONG_WINTER_START_ROUND} the Long Winter seals a few more territories at the edge of the map each round. Round ${LONG_WINTER_END_ROUND} is the last: the most Control Points wins (1 per territory, 3 per landmark).`,
     );
   }
+  const winterRound = state.mutators.longWinter ? LONG_WINTER_END_ROUND : null;
+  const points = (round: number | null) => ({
+    pointsRound: round,
+    pointsNear: round !== null && state.roundNumber >= round - 2,
+  });
   if (state.victoryMode === "conquest_threshold") {
     const target = Math.ceil(map.territories.length * CONQUEST_THRESHOLD_RATIO);
     return {
@@ -103,11 +119,12 @@ export function victoryGoal(map: MapGraph, state: MatchState): VictoryGoal {
       notes,
       unit: "territories",
       target,
+      ...points(winterRound),
     };
   }
   if (state.victoryMode === "landmark_dominion") {
     notes.unshift(
-      `From round ${LANDMARK_DOMINION_DEADLINE_ROUND}, a clear Control Point leader wins outright.`,
+      `From the end of round ${LANDMARK_DOMINION_DEADLINE_ROUND}, whoever has the most Control Points wins outright (1 per territory, 3 per landmark). A tie plays on.`,
     );
     return {
       mode: state.victoryMode,
@@ -116,6 +133,7 @@ export function victoryGoal(map: MapGraph, state: MatchState): VictoryGoal {
       notes,
       unit: "landmarks",
       target: landmarkDominionThreshold(map),
+      ...points(LANDMARK_DOMINION_DEADLINE_ROUND),
     };
   }
   return {
@@ -125,6 +143,7 @@ export function victoryGoal(map: MapGraph, state: MatchState): VictoryGoal {
     notes,
     unit: "territories",
     target: map.territories.length,
+    ...points(winterRound),
   };
 }
 

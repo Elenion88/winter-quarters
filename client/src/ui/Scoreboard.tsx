@@ -53,6 +53,7 @@ export function StandingsStrip(props: ScoreProps & { readonly onOpen: () => void
             <span className="swatch" />
             <span className="score-name">{row.name}</span>
             <strong>{measure(row, goal)}</strong>
+            {goal.pointsNear && !row.eliminated && <span className="pill-pts">{row.points} pts</span>}
             {row.cards.length > 0 && (
               <span className="hand-pips" aria-label={`${row.cards.length} ${row.cards.length === 1 ? "card" : "cards"}`}>
                 {row.cards.map((card, index) => (
@@ -134,7 +135,9 @@ export function StandingsTable(props: ScoreProps & { readonly winnerId?: PlayerI
                       <Icon name="soldier" /> {row.troops ?? "?"}
                     </span>
                     <span title="Militia raised each round">+{row.income} / round</span>
-                    <span title="Control Points: 1 per territory, 3 per landmark">{row.points} pts</span>
+                    <span className={goal.pointsNear ? "pts hot" : "pts"} title="Control Points: 1 per territory, 3 per landmark">
+                      {row.points} pts
+                    </span>
                   </div>
                   {row.cards.length > 0 && (
                     <div className="standing-cards">

@@ -7,7 +7,7 @@ import {
   type PlayerId,
 } from "@winter-quarters/core-sim";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { describeBeat, playerName, type Standing, type VictoryGoal } from "../game/describe";
+import { describeBeat, playerName, pointsSum, type Standing, type VictoryGoal } from "../game/describe";
 import { revealedMarches, roundTally } from "../game/dispatchReplay";
 import type { ReplayPlayback } from "../game/useReplay";
 import type { Selection } from "../game/usePlanning";
@@ -171,20 +171,43 @@ export function TurnClock(props: { readonly deadline: number | null; readonly gr
 
 // --- The end ---------------------------------------------------------------------------------
 
+/** True when nobody reached the goal and Control Points settled the war. */
+function wonOnPoints(goal: VictoryGoal, winner: Standing | undefined, rivalsLeft: number): boolean {
+  if (!winner || rivalsLeft === 0) return false;
+  return (goal.unit === "landmarks" ? winner.landmarks : winner.territories) < goal.target;
+}
+
 function victoryReason(state: MatchState, goal: VictoryGoal, winner: Standing | undefined, rivalsLeft: number): string {
   if (!winner) return "The war is over.";
   if (rivalsLeft === 0) return "Every rival commander has been knocked out.";
-  if (state.mutators.longWinter && state.roundNumber > LONG_WINTER_END_ROUND) {
-    return `Winter Armistice: the most Control Points when round ${LONG_WINTER_END_ROUND} ended (${winner.points}).`;
+  if (wonOnPoints(goal, winner, rivalsLeft)) {
+    const what = goal.unit === "landmarks" ? `${goal.target} landmarks` : `${goal.target} territories`;
+    return state.mutators.longWinter && state.roundNumber > LONG_WINTER_END_ROUND
+      ? `Nobody held ${what} by the end of round ${LONG_WINTER_END_ROUND}, the last round, so the war went to the most Control Points.`
+      : `Nobody held ${what} by the end of round ${goal.pointsRound ?? state.roundNumber - 1}, so the war went to the most Control Points.`;
   }
-  if (goal.unit === "landmarks") {
-    return winner.landmarks >= goal.target
-      ? `Landmark Dominion: ${winner.landmarks} landmarks held at the end of the round.`
-      : `A clear lead in Control Points at the deadline (${winner.points}).`;
-  }
-  return winner.territories >= goal.target
-    ? `Conquest: ${winner.territories} of the map's territories held.`
-    : "The war is over.";
+  return goal.unit === "landmarks"
+    ? `Landmark Dominion: ${winner.landmarks} landmarks held at the end of the round.`
+    : `Conquest: ${winner.territories} of the map's territories held.`;
+}
+
+/** The sum behind each commander's score, shown when points settled the war. */
+function PointsBreakdown(props: { readonly standings: readonly Standing[]; readonly winnerId: PlayerId | null }) {
+  const rows = props.standings.filter((row) => !row.eliminated).sort((a, b) => b.points - a.points);
+  return (
+    <div className="points-breakdown">
+      <p className="points-rule">A territory is worth 1 point and a landmark 3 more.</p>
+      <ul>
+        {rows.map((row) => (
+          <li key={row.playerId} className={row.playerId === props.winnerId ? "top" : undefined}>
+            <span className="swatch" style={{ background: FACTION_THEMES[row.faction].banner }} />
+            <strong>{row.name}</strong>
+            <span>{pointsSum(row)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 export interface RematchState {
@@ -236,6 +259,9 @@ export function VictoryPanel(props: {
           <p className="victory-why">{victoryReason(props.state, props.goal, winner, rivalsLeft)}</p>
         </div>
       </div>
+      {wonOnPoints(props.goal, winner, rivalsLeft) && (
+        <PointsBreakdown standings={props.standings} winnerId={props.state.winnerId} />
+      )}
       {props.honours}
       <StandingsTable
         standings={props.standings}

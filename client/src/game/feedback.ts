@@ -36,7 +36,39 @@ type SampleName = keyof typeof BANK;
 let audioCtx: AudioContext | null = null;
 let masterGain: GainNode | null = null;
 let reverbIn: GainNode | null = null;
+let musicBus: GainNode | null = null;
 let muted = readMute();
+const EFFECTS_KEY = "frost-effects-volume";
+let effectsVolume = readEffectsVolume();
+
+function readEffectsVolume(): number {
+  try {
+    const saved = Number(localStorage.getItem(EFFECTS_KEY) ?? "1");
+    return Number.isFinite(saved) ? Math.min(1, Math.max(0, saved)) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+/** Squared, so the slider feels even to the ear. */
+function effectsLevel(): number {
+  return muted ? 0 : MASTER_LEVEL * effectsVolume * effectsVolume;
+}
+
+/** The player's own level for sound effects, 0 to 1. Music has its own (`music.ts`). */
+export function getEffectsVolume(): number {
+  return effectsVolume;
+}
+
+export function setEffectsVolume(value: number): void {
+  effectsVolume = Math.min(1, Math.max(0, value));
+  try {
+    localStorage.setItem(EFFECTS_KEY, String(effectsVolume));
+  } catch {
+    /* ignore quota / private mode */
+  }
+  if (masterGain) masterGain.gain.value = effectsLevel();
+}
 const buffers = new Map<SampleName, AudioBuffer[]>();
 const lastTake = new Map<SampleName, number>();
 let loading: Promise<void> | null = null;
@@ -91,8 +123,12 @@ function ensureCtx(): AudioContext | null {
     limiter.connect(ac.destination);
 
     masterGain = ac.createGain();
-    masterGain.gain.value = muted ? 0 : MASTER_LEVEL;
+    masterGain.gain.value = effectsLevel();
     masterGain.connect(limiter);
+    // The score and the wind skip the effects fader, so each has its own volume.
+    musicBus = ac.createGain();
+    musicBus.gain.value = MASTER_LEVEL;
+    musicBus.connect(limiter);
 
     const convolver = ac.createConvolver();
     convolver.buffer = roomImpulse(ac);
@@ -110,8 +146,13 @@ function ensureCtx(): AudioContext | null {
 /** The shared output for other sound modules (the score, the wind). Null until a gesture wakes audio. */
 export function audioBus(): { readonly ac: AudioContext; readonly out: GainNode } | null {
   const ac = ensureCtx();
-  if (!ac || !masterGain) return null;
-  return { ac, out: masterGain };
+  if (!ac || !musicBus) return null;
+  return { ac, out: musicBus };
+}
+
+/** The effects fader, for ambience that should follow the effects volume (the wind). */
+export function effectsBus(): GainNode | null {
+  return masterGain;
 }
 
 function loadBank(ac: AudioContext): Promise<void> {
@@ -165,7 +206,7 @@ export function isMuted(): boolean {
 export function setMuted(value: boolean): void {
   muted = value;
   writeMute(value);
-  if (masterGain) masterGain.gain.value = value ? 0 : MASTER_LEVEL;
+  if (masterGain) masterGain.gain.value = effectsLevel();
 }
 
 export function toggleMute(): boolean {

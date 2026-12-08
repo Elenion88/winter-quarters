@@ -141,6 +141,15 @@ describe("generateWeather", () => {
     }
   });
 
+  it("never seals more than two fifths of the map", () => {
+    for (let roundNumber = LONG_WINTER_START_ROUND; roundNumber <= 20; roundNumber += 1) {
+      const sealed = longWinterOf(
+        generateWeather({ map, hazardSeed: 1, roundNumber, mutators: allWeatherMutatorsOn }).activeHazards,
+      );
+      expect(sealed.length).toBeLessThanOrEqual(Math.round(map.territories.length * 0.4));
+    }
+  });
+
   it("starts Long Winter at round 12 and expands every two rounds", () => {
     const before = generateWeather({
       map,
