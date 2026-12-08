@@ -7,6 +7,7 @@ import {
   type MapGraph,
   type MatchState,
 } from "@winter-quarters/core-sim";
+import { setSeatNames } from "../game/describe";
 import type { FogBand, PlayerView } from "./messages.js";
 
 export interface TablePresentation {
@@ -20,6 +21,7 @@ export function presentTable(view: PlayerView): TablePresentation {
     throw new Error(`unknown map ${view.mapId}`);
   }
   const map = loadCuratedMap(view.mapId as CuratedMapId);
+  setSeatNames(new Map(view.seats.flatMap((seat) => (seat.name ? [[seat.playerId as string, seat.name] as const] : []))));
   const fogBands: Record<string, FogBand> = {};
   const territories = view.territories.map((territory) => {
     if (territory.fog) fogBands[territory.territoryId] = territory.fog;

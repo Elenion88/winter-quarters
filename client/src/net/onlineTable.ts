@@ -7,7 +7,7 @@ import {
   type PlayerView,
   type ServerMessage,
 } from "./messages.js";
-import { playerKey } from "./identity.js";
+import { playerKey, playerNameChoice } from "./identity.js";
 import { currentSubscription, disablePush, enablePush } from "./push.js";
 import { clearSeatToken, loadSeatCode, loadSeatToken, saveSeatToken } from "./seatStore.js";
 
@@ -41,6 +41,7 @@ export interface OnlineSnapshot {
     readonly playerCount: number;
     readonly seated: number;
     readonly open?: boolean;
+    readonly names?: readonly (string | null)[];
   } | null;
   readonly code: string | null;
   readonly table: TableModel | null;
@@ -187,6 +188,8 @@ class GameConnection {
       // Say who this device is first, so the seat it is about to take is rated for it.
       const key = playerKey();
       if (key) this.transmit({ type: "identify", key });
+      const name = playerNameChoice().trim();
+      if (name) this.transmit({ type: "name", name });
       void currentSubscription().then((subscription) => {
         if (subscription && this.ws === ws) this.transmit({ type: "push", subscription });
       });
@@ -306,6 +309,11 @@ export function joinOpenTable(options: { mapId: CuratedMapId; wildernessFog: boo
     statusLine: "Joining the table…",
   });
   connection.hello({ type: "join_open" });
+}
+
+/** Tell the table what to call this player. */
+export function sendName(name: string): void {
+  connection.say({ type: "name", name: name.trim() });
 }
 
 /** Deal the war to everyone waiting at the shared table. */

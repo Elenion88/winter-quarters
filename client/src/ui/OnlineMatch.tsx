@@ -17,6 +17,7 @@ import {
 import { useMatchJournal, type JournalMatch } from "../net/journal";
 import { pushState } from "../net/push";
 import { presentTable } from "../net/tableState";
+import { setSeatNames } from "../game/describe";
 import { FACTION_THEMES } from "../theme/factions";
 import type { RematchState } from "./MatchPanels";
 import { Icon } from "./icons";
@@ -34,6 +35,8 @@ function LiveTable(props: { readonly snap: OnlineSnapshot; readonly table: Table
   const { snap, table } = props;
   const view = table.view;
   const presented = useMemo(() => presentTable(view), [view]);
+  // Names belong to this table only: a local war afterwards shows plain army names again.
+  useEffect(() => () => setSeatNames(new Map()), []);
   const [plan, setPlan] = useState<{ round: number; draft: OrderDraft }>(() => ({
     round: view.roundNumber,
     draft: emptyDraft(view.income),

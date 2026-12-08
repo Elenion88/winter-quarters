@@ -74,6 +74,13 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
+/** A commander's name as the table will see it: one line, no control characters, at most 16 characters. */
+function commanderName(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const name = raw.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 16);
+  return name.length > 0 ? name : null;
+}
+
 /** What the shared open table is called on the wire. Not a joinable room code. */
 const OPEN_TABLE_CODE = "OPEN";
 
@@ -157,7 +164,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
         ? createPushService(options.dataDir, options.pushContact ?? "https://frost.kokomo.quest")
         : null;
   /** What a connection has told us about itself before (or after) it takes a seat. */
-  const callers = new WeakMap<WebSocket, { ref: string | null; push: PushSubscription | null }>();
+  const callers = new WeakMap<WebSocket, { ref: string | null; push: PushSubscription | null; name?: string | null }>();
 
   /** Carry a connection's identity and push address onto the seat it now holds. */
   function seatCaller(socket: WebSocket, match: AuthoritativeMatch, playerId: PlayerId): void {
@@ -168,6 +175,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
     // A seat keeps the first identity it was given: a war is rated for who started it.
     if (caller.ref && seat.playerRef === null && !match.over()) seat.playerRef = caller.ref;
     if (caller.push) seat.push = caller.push;
+    if (caller.name) seat.name = caller.name;
   }
 
   function notify(match: AuthoritativeMatch, seat: MatchSeat, kind: NoticeKind): void {
@@ -474,6 +482,19 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       return;
     }
     const type = message["type"];
+    if (type === "name") {
+      const caller = callers.get(socket) ?? { ref: null, push: null };
+      callers.set(socket, caller);
+      caller.name = commanderName(message["name"]);
+      const held = binding.get(socket);
+      const seat = held?.match.seatBySocket(socket);
+      if (held && seat && seat.playerId === held.playerId) {
+        seat.name = caller.name;
+        held.match.publish(held.match.phase);
+      }
+      if (openTable.includes(socket)) announceOpenTable();
+      return;
+    }
     if (type === "identify" || type === "push") {
       const caller = callers.get(socket) ?? { ref: null, push: null };
       callers.set(socket, caller);
@@ -626,6 +647,7 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
         playerCount: MAX_PLAYERS,
         seated: openTable.length,
         open: true,
+        names: openTable.map((entry) => callers.get(entry)?.name ?? null),
       } satisfies ServerMessage);
     }
   }

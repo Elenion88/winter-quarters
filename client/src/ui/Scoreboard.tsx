@@ -89,7 +89,11 @@ export function StandingsTable(props: ScoreProps & { readonly winnerId?: PlayerI
             <div className="standing-main">
               <div className="standing-top">
                 <span className="standing-name">
-                  {row.isYou ? `You (${FACTION_THEMES[row.faction].short})` : FACTION_THEMES[row.faction].short}
+                  {row.isYou
+                    ? `You (${FACTION_THEMES[row.faction].short})`
+                    : row.name !== FACTION_THEMES[row.faction].short
+                      ? `${row.name} (${FACTION_THEMES[row.faction].short})`
+                      : row.name}
                   {row.isBot && <span className="tag">AI</span>}
                   {status?.rating != null && !row.isBot && (
                     <span className="tag" title="Online rating">

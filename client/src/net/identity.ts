@@ -52,3 +52,24 @@ export async function fetchRating(): Promise<OnlineRating | null> {
     return null;
   }
 }
+
+const NAME_KEY = "frost-name";
+
+/** What this player wants to be called at an online table. Empty when they have not said. */
+export function playerNameChoice(): string {
+  try {
+    return (localStorage.getItem(NAME_KEY) ?? "").slice(0, 16);
+  } catch {
+    return "";
+  }
+}
+
+export function savePlayerName(name: string): string {
+  const clean = name.replace(/[<>]/g, "").replace(/\s+/g, " ").trimStart().slice(0, 16);
+  try {
+    localStorage.setItem(NAME_KEY, clean.trim());
+  } catch {
+    /* private mode: the name lasts for this visit only */
+  }
+  return clean;
+}

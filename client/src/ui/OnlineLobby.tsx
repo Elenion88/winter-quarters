@@ -109,6 +109,11 @@ export function OnlineLobby(props: { readonly snap: OnlineSnapshot; readonly onL
                 {seated === 1 ? "Only you so far" : `${seated} commanders here`}
               </span>
             </div>
+            {seated > 1 && (
+              <p className="lobby-names">
+                {(snap.room?.names ?? []).map((entry, i) => entry ?? `Commander ${i + 1}`).join(" · ")}
+              </p>
+            )}
             <p className="lobby-lead">
               {seated < 2
                 ? "Anyone who taps Friends online lands here with you. Wait for them, then start."

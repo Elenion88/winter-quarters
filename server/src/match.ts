@@ -50,6 +50,8 @@ export interface MatchSeat {
   lastEmoteAt: number;
   /** Who is sitting here, as a hash of their device key. Used for the online rating. */
   playerRef: string | null;
+  /** What this commander calls themselves. Shown to the table next to their colours. */
+  name: string | null;
   /** Where to reach this commander when they are away from the table. */
   push: PushSubscription | null;
   /** The last notice sent, as `round:kind`, so nobody is told the same thing twice. */
@@ -93,6 +95,7 @@ export interface MatchSnapshot {
     readonly token: string;
     readonly orders: TurnOrderPayload | null;
     readonly playerRef?: string | null;
+    readonly name?: string | null;
     readonly push?: PushSubscription | null;
   }[];
   readonly ratingChanges?: readonly (readonly [PlayerId, RatingChange])[];
@@ -173,6 +176,7 @@ export class AuthoritativeMatch {
         orders: seat.orders,
         lastEmoteAt: Number.NEGATIVE_INFINITY,
         playerRef: seat.playerRef ?? null,
+        name: seat.name ?? null,
         push: seat.push ?? null,
         noticed: null,
       }));
@@ -221,6 +225,7 @@ export class AuthoritativeMatch {
       orders: null,
       lastEmoteAt: Number.NEGATIVE_INFINITY,
       playerRef: null,
+      name: null,
       push: null,
       noticed: null,
     }));
@@ -241,6 +246,7 @@ export class AuthoritativeMatch {
         token: seat.token,
         orders: seat.orders,
         playerRef: seat.playerRef,
+        name: seat.name,
         push: seat.push,
       })),
       ratingChanges: [...this.ratingChanges],
@@ -279,6 +285,7 @@ export class AuthoritativeMatch {
     // Whoever takes the seat now is who it is rated and notified for.
     seat.push = null;
     seat.playerRef = null;
+    seat.name = null;
     return seat;
   }
 
@@ -600,6 +607,7 @@ export class AuthoritativeMatch {
           this.clock - entry.awaySince >= this.coverAfterMs,
         rating: entry.playerRef && this.ratingOf ? this.ratingOf(entry.playerRef) : null,
         cards: player?.cards ?? [],
+        ...(entry.name && player?.controlledBy !== "bot" ? { name: entry.name } : {}),
         ...(player?.spies ? { spies: true } : {}),
       };
     });

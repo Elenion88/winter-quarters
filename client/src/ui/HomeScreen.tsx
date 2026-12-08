@@ -22,6 +22,7 @@ import { FACTION_THEMES } from "../theme/factions";
 import { TUTORIAL_HAZARD_SEED } from "./Coach";
 import { FieldGuide, hasSeenTutorial, type GuideTab } from "./FieldGuide";
 import { Icon, type IconName } from "./icons";
+import { playerNameChoice, savePlayerName } from "../net/identity";
 import { MapThumb } from "./MapThumb";
 import { DailyBoard } from "./DailyBoard";
 import { ProfileSheet } from "./ProfileSheet";
@@ -142,6 +143,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const layout = useLayout();
   const [choice, setChoice] = useState<Saved>(loadSaved);
   const [guide, setGuide] = useState<GuideTab | null>(null);
+  const [name, setName] = useState(playerNameChoice);
   const [profileOpen, setProfileOpen] = useState(false);
   const [install, setInstall] = useState(installState);
   const [installHelp, setInstallHelp] = useState(false);
@@ -461,6 +463,21 @@ export function HomeScreen(props: HomeScreenProps) {
                 </p>
               ) : (
                 <>
+                  {mode === "friends" && (
+                    <label className="field name-field">
+                      <span className="field-label">Your name</span>
+                      <input
+                        value={name}
+                        maxLength={16}
+                        autoComplete="nickname"
+                        autoCapitalize="words"
+                        spellCheck={false}
+                        placeholder="What the table calls you"
+                        aria-label="Your name"
+                        onChange={(event) => setName(savePlayerName(event.target.value))}
+                      />
+                    </label>
+                  )}
                   {mode === "friends" ? (
                     <p className="panel-note">
                       <Icon name="signal" /> Everyone who joins lands at the same table. Whoever starts the war picks the

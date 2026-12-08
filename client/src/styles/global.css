@@ -4583,3 +4583,21 @@ p.honour.down span {
 .round-banner span {
   text-align: center;
 }
+
+/* Commander names */
+.name-field input {
+  width: 100%;
+  max-width: 280px;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+}
+.lobby-names {
+  margin: 0;
+  color: var(--paper-dim);
+  font-weight: 600;
+}

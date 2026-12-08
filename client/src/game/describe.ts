@@ -41,9 +41,23 @@ export function playerFaction(state: MatchState, playerId: PlayerId | null): Fac
 }
 
 /** "You" for the viewer, otherwise the faction's short name; "Neutral" for no owner. */
+/** Names the commanders at an online table have given themselves, by seat. Empty offline. */
+let seatNames: ReadonlyMap<string, string> = new Map();
+
+export function setSeatNames(names: ReadonlyMap<string, string>): void {
+  seatNames = names;
+}
+
+/** The name a commander gave themselves, if any. */
+export function givenName(playerId: PlayerId): string | null {
+  return seatNames.get(playerId) ?? null;
+}
+
 export function playerName(state: MatchState, playerId: PlayerId | null, you: PlayerId | null): string {
   if (!playerId) return "Neutral";
   if (you && playerId === you) return "You";
+  const given = seatNames.get(playerId);
+  if (given) return given;
   const faction = playerFaction(state, playerId);
   return faction ? factionShort(faction) : "Unknown";
 }

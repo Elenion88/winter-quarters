@@ -30,6 +30,8 @@ export interface PublicSeat {
   /** Cards in hand. Everyone at the table can see them. */
   readonly cards?: readonly CardId[];
   readonly spies?: boolean;
+  /** What this commander calls themselves, when they have said. */
+  readonly name?: string;
 }
 
 export interface PublicPing {
@@ -91,6 +93,7 @@ export type ClientMessage =
     }
   | { readonly type: "join_room"; readonly code: string }
   | { readonly type: "join_open" }
+  | { readonly type: "name"; readonly name: string }
   | { readonly type: "start_open"; readonly mapId: string; readonly mutators?: Partial<Mutators> }
   | { readonly type: "lock_orders"; readonly orders: unknown }
   | { readonly type: "resume"; readonly token: string }
@@ -113,6 +116,7 @@ export type ServerMessage =
       readonly seated: number;
       /** The shared open table: no code, and anyone waiting can start the war. */
       readonly open?: boolean;
+      readonly names?: readonly (string | null)[];
     }
   | { readonly type: "emote"; readonly playerId: PlayerId; readonly emote: Emote; readonly at: number }
   | { readonly type: "error"; readonly message: string };
