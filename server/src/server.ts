@@ -74,6 +74,9 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
+/** What the shared open table is called on the wire. Not a joinable room code. */
+const OPEN_TABLE_CODE = "OPEN";
+
 interface SeatBinding {
   match: AuthoritativeMatch;
   playerId: PlayerId;
@@ -130,6 +133,8 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
   const matches = new Set<AuthoritativeMatch>();
   const rooms = new Map<string, WaitingRoom>();
   const queues = new Map<string, QueueEntry[]>();
+  /** Everyone waiting at the one shared table, in the order they sat down. */
+  const openTable: WebSocket[] = [];
   const binding = new WeakMap<WebSocket, SeatBinding>();
   const host = ipv4Host(options.host ?? "127.0.0.1");
   const clientDist = resolveClientDist(options.clientDist);
@@ -449,6 +454,11 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
         for (const room of rooms.values()) {
           room.sockets = room.sockets.filter((waiting) => waiting !== socket);
         }
+        const at = openTable.indexOf(socket);
+        if (at >= 0) {
+          openTable.splice(at, 1);
+          announceOpenTable();
+        }
         return;
       }
       if (seat.match.seatBySocket(socket)?.playerId === seat.playerId) {
@@ -592,7 +602,64 @@ export async function startGameServer(options: GameServerOptions = {}): Promise<
       joinRoom(socket, room);
       return;
     }
+    if (type === "join_open") {
+      if (binding.get(socket)) return;
+      if (!openTable.includes(socket)) openTable.push(socket);
+      announceOpenTable();
+      return;
+    }
+    if (type === "start_open") {
+      const error = startOpenTable(socket, message);
+      if (error) sendJson(socket, { type: "error", message: error });
+      return;
+    }
     sendJson(socket, { type: "error", message: "unknown message" });
+  }
+
+  /** Tell everyone at the open table how many commanders are waiting. */
+  function announceOpenTable(): void {
+    for (const waiting of openTable) {
+      sendJson(waiting, {
+        type: "room",
+        code: OPEN_TABLE_CODE,
+        mapId: "",
+        playerCount: MAX_PLAYERS,
+        seated: openTable.length,
+        open: true,
+      } satisfies ServerMessage);
+    }
+  }
+
+  /**
+   * Deal a war to everyone waiting at the open table. The map the starter asked for is used
+   * when it seats that many; otherwise the first map that does. Spare seats go to the AI.
+   */
+  function startOpenTable(socket: WebSocket, message: Record<string, unknown>): string | null {
+    if (!openTable.includes(socket)) return "sit down at the table first";
+    const humans = openTable.length;
+    if (humans < 2) return "wait for another commander to arrive";
+    if (humans > MAX_PLAYERS) return `the table seats at most ${MAX_PLAYERS}`;
+    const seatsOn = (id: CuratedMapId): number | null => {
+      const sizes = loadCuratedMap(id)
+        .spawnLayouts.map((layout) => layout.playerCount)
+        .filter((n) => n >= humans && n <= MAX_PLAYERS)
+        .sort((a, b) => a - b);
+      return sizes[0] ?? null;
+    };
+    const asked = message["mapId"];
+    const order = [...(isCuratedMapId(asked) ? [asked] : []), ...CURATED_MAP_IDS];
+    const mapId = order.find((id) => seatsOn(id) !== null);
+    if (mapId === undefined) return `no map seats ${humans} commanders`;
+    const seats = seatsOn(mapId)!;
+    const match = createMatch(mapId, seats, mergeMutators(message["mutators"]), false);
+    const starters = openTable.splice(0, openTable.length);
+    starters.forEach((waiting, index) => {
+      const seat = match.bind(index, waiting);
+      seatCaller(waiting, match, seat.playerId);
+    });
+    for (const seat of match.seats.slice(starters.length)) match.botSeat(seat.playerId);
+    match.publish("planning");
+    return null;
   }
 
   function enqueue(socket: WebSocket, mapId: CuratedMapId): void {

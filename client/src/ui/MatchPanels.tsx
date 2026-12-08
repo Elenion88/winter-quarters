@@ -196,7 +196,10 @@ function PointsBreakdown(props: { readonly standings: readonly Standing[]; reado
   const rows = props.standings.filter((row) => !row.eliminated).sort((a, b) => b.points - a.points);
   return (
     <div className="points-breakdown">
-      <p className="points-rule">A territory is worth 1 point and a landmark 3 more.</p>
+      <p className="points-rule">
+        A territory is worth 1 point and a landmark 3 more.
+        {rows.length > 1 && rows[0]!.points === rows[1]!.points && " Level on points: the tie goes to the larger army, then to the earlier seat."}
+      </p>
       <ul>
         {rows.map((row) => (
           <li key={row.playerId} className={row.playerId === props.winnerId ? "top" : undefined}>

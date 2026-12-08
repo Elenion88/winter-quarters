@@ -664,7 +664,7 @@ export function MatchScreen(props: MatchScreenProps) {
         )}
         <ToastStack toaster={toaster} />
         {banner > 0 && mode === "planning" && banner === state.roundNumber && (
-          <div className={goal.pointsNear ? "round-banner long" : "round-banner"} key={banner} aria-hidden="true">
+          <div className={goal.pointsNear ? "round-banner long" : "round-banner"} key={`banner-${banner}`} aria-hidden="true">
             <span>
               {round.roundsLeft === 0 ? "Final round" : `Round ${banner}`}
               {goal.pointsNear && goal.pointsRound !== null && (
@@ -678,7 +678,7 @@ export function MatchScreen(props: MatchScreenProps) {
           </div>
         )}
         {stamp > 0 && (
-          <div className="seal-stamp" key={stamp} aria-hidden="true">
+          <div className="seal-stamp" key={`stamp-${stamp}`} aria-hidden="true">
             <span>
               <Icon name="lock" />
             </span>

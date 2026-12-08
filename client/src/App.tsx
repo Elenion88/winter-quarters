@@ -20,7 +20,7 @@ import { recordMatch } from "./game/profile";
 import { chosenTitle, currentStanding, earnedIds, REWARDS, type Reward } from "./game/rewards";
 import { useMatchJournal, type JournalMatch } from "./net/journal";
 import { DailyBoard } from "./ui/DailyBoard";
-import { bootOnline, createRoom, joinRoom, leaveOnline, quickPlay, useOnlineTable } from "./net/onlineTable";
+import { bootOnline, createRoom, joinOpenTable, joinRoom, leaveOnline, quickPlay, useOnlineTable } from "./net/onlineTable";
 import { HomeScreen } from "./ui/HomeScreen";
 import { Icon } from "./ui/icons";
 import type { MatchMode, RoundRecord } from "./ui/MatchScreen";
@@ -90,6 +90,7 @@ export default function App() {
         onStart={start}
         onQuickPlay={quickPlay}
         onCreateRoom={createRoom}
+        onJoinOpen={joinOpenTable}
         onJoinRoom={joinRoom}
         notice={net.error}
         inviteCode={inviteCode}

@@ -1,6 +1,6 @@
 import { loadCuratedMap, type CuratedMapId } from "@winter-quarters/core-sim";
 import { useState } from "react";
-import type { OnlineSnapshot } from "../net/onlineTable";
+import { openTableMap, startOpenTable, type OnlineSnapshot } from "../net/onlineTable";
 import { Icon } from "./icons";
 import { MapThumb } from "./MapThumb";
 
@@ -28,8 +28,9 @@ function safeMap(mapId: string | undefined) {
 export function OnlineLobby(props: { readonly snap: OnlineSnapshot; readonly onLeave: () => void }) {
   const { snap } = props;
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
-  const map = safeMap(snap.room?.mapId ?? snap.queued?.mapId);
-  const code = snap.room?.code ?? snap.code;
+  const open = snap.room?.open === true;
+  const map = safeMap(open ? (openTableMap() ?? undefined) : (snap.room?.mapId ?? snap.queued?.mapId));
+  const code = open ? null : (snap.room?.code ?? snap.code);
   const inviteUrl = code ? `${window.location.origin}/?join=${code}` : "";
 
   const copy = async (text: string, what: "code" | "link") => {
@@ -55,9 +56,11 @@ export function OnlineLobby(props: { readonly snap: OnlineSnapshot; readonly onL
   };
 
   const seated = snap.room?.seated ?? snap.queued?.waiting ?? 0;
-  const needed = snap.room?.playerCount ?? snap.queued?.needed ?? 0;
+  const needed = open ? 0 : (snap.room?.playerCount ?? snap.queued?.needed ?? 0);
   const title =
-    snap.phase === "room"
+    open
+      ? "The table"
+      : snap.phase === "room"
       ? "Friends table"
       : snap.phase === "queued"
         ? "Finding a live table"
@@ -91,6 +94,29 @@ export function OnlineLobby(props: { readonly snap: OnlineSnapshot; readonly onL
                 <Icon name={copied === "link" ? "check" : "share"} /> {copied === "link" ? "Link copied" : "Share invite link"}
               </button>
             </div>
+          </>
+        )}
+
+        {open && (
+          <>
+            <div className="seat-row" aria-live="polite">
+              {Array.from({ length: Math.max(1, seated) }, (_, i) => (
+                <span key={i} className="seat on">
+                  <Icon name="soldier" />
+                </span>
+              ))}
+              <span className="seat-count">
+                {seated === 1 ? "Only you so far" : `${seated} commanders here`}
+              </span>
+            </div>
+            <p className="lobby-lead">
+              {seated < 2
+                ? "Anyone who taps Friends online lands here with you. Wait for them, then start."
+                : `When everyone is in, one of you starts the war. Whoever starts plays ${map ? map.name : "their map"}, or the nearest map that seats ${seated}.`}
+            </p>
+            <button type="button" className="btn primary" disabled={seated < 2} onClick={startOpenTable}>
+              <Icon name="swords" /> {seated < 2 ? "Waiting for another commander…" : `Start the war with ${seated}`}
+            </button>
           </>
         )}
 
@@ -129,7 +155,7 @@ export function OnlineLobby(props: { readonly snap: OnlineSnapshot; readonly onL
         )}
 
         <button type="button" className="btn ghost on-paper" onClick={props.onLeave}>
-          <Icon name="chevronLeft" /> {snap.phase === "room" ? "Close this room" : "Cancel"}
+          <Icon name="chevronLeft" /> {open ? "Leave the table" : snap.phase === "room" ? "Close this room" : "Cancel"}
         </button>
       </div>
     </div>

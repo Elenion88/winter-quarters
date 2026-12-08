@@ -95,6 +95,10 @@ export type ClientMessage =
       readonly mode?: "async" | "live";
     }
   | { readonly type: "join_room"; readonly code: string }
+  /** Sit down at the one open table that everyone shares. */
+  | { readonly type: "join_open" }
+  /** Deal a war to everyone waiting at the open table. Anyone there may send it. */
+  | { readonly type: "start_open"; readonly mapId: string; readonly mutators?: Partial<Mutators> }
   | { readonly type: "lock_orders"; readonly orders: unknown }
   | { readonly type: "resume"; readonly token: string }
   /** Give the seat up on purpose. A dropped socket is not a leave. */
@@ -118,6 +122,8 @@ export type ServerMessage =
       readonly mapId: string;
       readonly playerCount: number;
       readonly seated: number;
+      /** The shared open table: no code, and anyone waiting can start the war. */
+      readonly open?: boolean;
     }
   | { readonly type: "emote"; readonly playerId: PlayerId; readonly emote: Emote; readonly at: number }
   | { readonly type: "error"; readonly message: string };

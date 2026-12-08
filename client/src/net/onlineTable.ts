@@ -40,6 +40,7 @@ export interface OnlineSnapshot {
     readonly mapId: string;
     readonly playerCount: number;
     readonly seated: number;
+    readonly open?: boolean;
   } | null;
   readonly code: string | null;
   readonly table: TableModel | null;
@@ -120,7 +121,7 @@ class GameConnection {
 
   /** Once seated in a room, a dropped connection should rejoin that room, not open another. */
   rejoinWith(code: string): void {
-    if (this.lastHello) this.lastHello = { type: "join_room", code };
+    if (this.lastHello && this.lastHello.type !== "join_open") this.lastHello = { type: "join_room", code };
   }
 
   settleLock(): void {
@@ -292,6 +293,35 @@ export function joinRoom(code: string): void {
   connection.hello({ type: "join_room", code: code.toUpperCase() });
 }
 
+/** What this player picked on the home screen, used if they are the one who starts the war. */
+let openChoice: { mapId: CuratedMapId; wildernessFog: boolean; cards: boolean } | null = null;
+
+/** Sit down at the one shared table with whoever else is there. */
+export function joinOpenTable(options: { mapId: CuratedMapId; wildernessFog: boolean; cards: boolean }): void {
+  openChoice = options;
+  emit({
+    ...INITIAL,
+    phase: "connecting",
+    link: "connecting",
+    statusLine: "Joining the table…",
+  });
+  connection.hello({ type: "join_open" });
+}
+
+/** Deal the war to everyone waiting at the shared table. */
+export function startOpenTable(): void {
+  if (!openChoice) return;
+  connection.say({
+    type: "start_open",
+    mapId: openChoice.mapId,
+    mutators: { wildernessFog: openChoice.wildernessFog, cards: openChoice.cards },
+  });
+}
+
+export function openTableMap(): CuratedMapId | null {
+  return openChoice?.mapId ?? null;
+}
+
 export function leaveOnline(): void {
   connection.leave();
 }
@@ -406,9 +436,9 @@ function accept(message: ServerMessage, remember: (token: string) => void): void
       phase: "room",
       error: null,
       resuming: false,
-      code: message.code,
+      code: message.open ? null : message.code,
       room: message,
-      statusLine: `Share code ${message.code}`,
+      statusLine: message.open ? "Waiting at the table" : `Share code ${message.code}`,
       table: null,
     });
     return;

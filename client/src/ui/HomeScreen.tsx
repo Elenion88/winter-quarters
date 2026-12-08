@@ -23,7 +23,6 @@ import { TUTORIAL_HAZARD_SEED } from "./Coach";
 import { FieldGuide, hasSeenTutorial, type GuideTab } from "./FieldGuide";
 import { Icon, type IconName } from "./icons";
 import { MapThumb } from "./MapThumb";
-import { normalizeRoomCode } from "./OnlineLobby";
 import { DailyBoard } from "./DailyBoard";
 import { ProfileSheet } from "./ProfileSheet";
 import { Sheet } from "./Sheet";
@@ -50,7 +49,7 @@ const MODES: readonly { readonly id: PlayMode; readonly title: string; readonly 
   { id: "campaign", title: "Campaign", blurb: "The Winter War: eight battles, each harder, with medals to earn.", icon: "medal" },
   { id: "solo", title: "Skirmish", blurb: "You against AI commanders, on any map, at any skill.", icon: "soldier" },
   { id: "pass_and_play", title: "Pass & Play", blurb: "One device passed around the table. Orders stay secret.", icon: "share" },
-  { id: "friends", title: "Friends online", blurb: "Everyone on their own device with a room code. No clock.", icon: "signal" },
+  { id: "friends", title: "Friends online", blurb: "Everyone on their own device. Whoever is here plays together. No clock.", icon: "signal" },
   { id: "quick", title: "Quick match", blurb: "A live 4-commander table with 35-second turns.", icon: "clock" },
 ];
 
@@ -59,6 +58,8 @@ interface HomeScreenProps {
   readonly onQuickPlay: (mapId: CuratedMapId) => void;
   readonly onCreateRoom: (options: { mapId: CuratedMapId; playerCount: number; wildernessFog: boolean; cards: boolean }) => void;
   readonly onJoinRoom: (code: string) => void;
+  /** Sit down at the one shared table. The map and rules apply if this player starts the war. */
+  readonly onJoinOpen: (options: { mapId: CuratedMapId; wildernessFog: boolean; cards: boolean }) => void;
   readonly notice?: string | null;
   /** A room code that arrived in an invite link. */
   readonly inviteCode?: string;
@@ -135,7 +136,6 @@ function fitSeats(sizes: readonly number[], wanted: number): number {
 export function HomeScreen(props: HomeScreenProps) {
   const layout = useLayout();
   const [choice, setChoice] = useState<Saved>(loadSaved);
-  const [joinCode, setJoinCode] = useState(props.inviteCode ?? "");
   const [guide, setGuide] = useState<GuideTab | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [install, setInstall] = useState(installState);
@@ -181,7 +181,7 @@ export function HomeScreen(props: HomeScreenProps) {
       return;
     }
     if (mode === "friends") {
-      props.onCreateRoom({ mapId: current.id, playerCount: seats, wildernessFog: choice.fog, cards: choice.cards !== false });
+      props.onJoinOpen({ mapId: current.id, wildernessFog: choice.fog, cards: choice.cards !== false });
       return;
     }
     props.onStart({
@@ -226,18 +226,16 @@ export function HomeScreen(props: HomeScreenProps) {
       : mode === "quick"
         ? "Find a table"
         : mode === "friends"
-          ? "Open a room"
+          ? "Join the table"
           : "Start the match";
   const summary =
     mode === "campaign"
       ? `Battle ${scenarioIndex + 1} of ${CAMPAIGN.length} · ${scenario.title}`
       : mode === "quick"
       ? `${current.map.name} · 4 commanders · live`
+      : mode === "friends"
+      ? `${current.map.name} · everyone at the table`
       : `${current.map.name} · ${seats} commanders${mode === "pass_and_play" ? ` (${humans} people${seats > humans ? `, ${seats - humans} AI` : ""})` : mode === "solo" ? ` (you + ${seats - 1} ${SKILLS[choice.skill].title} AI)` : ""}`;
-
-  const join = () => {
-    if (joinCode.length === 4) props.onJoinRoom(joinCode);
-  };
 
   return (
     <div className="home">
@@ -458,6 +456,12 @@ export function HomeScreen(props: HomeScreenProps) {
                 </p>
               ) : (
                 <>
+                  {mode === "friends" ? (
+                    <p className="panel-note">
+                      <Icon name="signal" /> Everyone who joins lands at the same table. Whoever starts the war picks the
+                      map, and the war is dealt to everyone there.
+                    </p>
+                  ) : (
                   <div className="field">
                     <span className="field-label">Commanders</span>
                     <div className="seg" role="radiogroup" aria-label="Number of commanders">
@@ -475,6 +479,7 @@ export function HomeScreen(props: HomeScreenProps) {
                       ))}
                     </div>
                   </div>
+                  )}
 
                   {mode === "pass_and_play" && (
                     <div className="field">
@@ -580,29 +585,7 @@ export function HomeScreen(props: HomeScreenProps) {
             </section>
             )}
 
-            <section className="panel join-panel">
-              <h2>Have a room code?</h2>
-              <div className="join-row">
-                <input
-                  value={joinCode}
-                  inputMode="text"
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  autoComplete="off"
-                  spellCheck={false}
-                  maxLength={4}
-                  placeholder="ABCD"
-                  aria-label="Room code"
-                  onChange={(event) => setJoinCode(normalizeRoomCode(event.target.value))}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") join();
-                  }}
-                />
-                <button type="button" className="btn" disabled={joinCode.length !== 4} onClick={join}>
-                  Join room
-                </button>
-              </div>
-            </section>
+{/* Room codes are gone: everyone shares one table. */}
           </div>
 
           {mode === "campaign" && (
