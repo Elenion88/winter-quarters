@@ -107,7 +107,14 @@ export type ClientMessage =
 
 export type ServerMessage =
   | PlayerView
-  | { readonly type: "queued"; readonly mapId: string; readonly waiting: number; readonly needed: number }
+  | {
+      readonly type: "queued";
+      readonly mapId: string;
+      readonly waiting: number;
+      readonly needed: number;
+      /** Seconds until the war is dealt; null while seats are still filling. */
+      readonly countdown?: number | null;
+    }
   | {
       readonly type: "room";
       readonly code: string;
@@ -117,6 +124,8 @@ export type ServerMessage =
       /** The shared open table: no code, and anyone waiting can start the war. */
       readonly open?: boolean;
       readonly names?: readonly (string | null)[];
+      /** Seconds until the war is dealt; null while seats are still filling. */
+      readonly countdown?: number | null;
     }
   | { readonly type: "emote"; readonly playerId: PlayerId; readonly emote: Emote; readonly at: number }
   | { readonly type: "error"; readonly message: string };

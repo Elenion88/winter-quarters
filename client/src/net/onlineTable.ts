@@ -34,7 +34,12 @@ export interface OnlineSnapshot {
   readonly error: string | null;
   readonly statusLine: string;
   readonly resuming: boolean;
-  readonly queued: { readonly mapId: string; readonly waiting: number; readonly needed: number } | null;
+  readonly queued: {
+    readonly mapId: string;
+    readonly waiting: number;
+    readonly needed: number;
+    readonly countdown?: number | null;
+  } | null;
   readonly room: {
     readonly code: string;
     readonly mapId: string;
@@ -42,6 +47,7 @@ export interface OnlineSnapshot {
     readonly seated: number;
     readonly open?: boolean;
     readonly names?: readonly (string | null)[];
+    readonly countdown?: number | null;
   } | null;
   readonly code: string | null;
   readonly table: TableModel | null;

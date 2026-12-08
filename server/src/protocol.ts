@@ -119,7 +119,14 @@ export type ClientMessage =
 
 export type ServerMessage =
   | PlayerView
-  | { readonly type: "queued"; readonly mapId: string; readonly waiting: number; readonly needed: number }
+  | {
+      readonly type: "queued";
+      readonly mapId: string;
+      readonly waiting: number;
+      readonly needed: number;
+      /** Seconds remaining before the match starts; null while still filling seats. */
+      readonly countdown: number | null;
+    }
   | {
       readonly type: "room";
       readonly code: string;
@@ -130,6 +137,8 @@ export type ServerMessage =
       readonly open?: boolean;
       /** Open table: what each waiting commander calls themselves, in seating order. */
       readonly names?: readonly (string | null)[];
+      /** Seconds remaining before the match starts; null while still filling seats. */
+      readonly countdown: number | null;
     }
   | { readonly type: "emote"; readonly playerId: PlayerId; readonly emote: Emote; readonly at: number }
   | { readonly type: "error"; readonly message: string };

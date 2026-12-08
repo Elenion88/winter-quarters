@@ -56,6 +56,7 @@ export function OnlineLobby(props: { readonly snap: OnlineSnapshot; readonly onL
   };
 
   const seated = snap.room?.seated ?? snap.queued?.waiting ?? 0;
+  const countdown = (snap.phase === "room" ? snap.room?.countdown : snap.phase === "queued" ? snap.queued?.countdown : null) ?? null;
   const needed = open ? 0 : (snap.room?.playerCount ?? snap.queued?.needed ?? 0);
   const title =
     open
@@ -119,9 +120,11 @@ export function OnlineLobby(props: { readonly snap: OnlineSnapshot; readonly onL
                 ? "Anyone who taps Friends online lands here with you. Wait for them, then start."
                 : `When everyone is in, one of you starts the war. Whoever starts plays ${map ? map.name : "their map"}, or the nearest map that seats ${seated}.`}
             </p>
-            <button type="button" className="btn primary" disabled={seated < 2} onClick={startOpenTable}>
-              <Icon name="swords" /> {seated < 2 ? "Waiting for another commander…" : `Start the war with ${seated}`}
-            </button>
+            {countdown === null && (
+              <button type="button" className="btn primary" disabled={seated < 2} onClick={startOpenTable}>
+                <Icon name="swords" /> {seated < 2 ? "Waiting for another commander…" : `Start the war with ${seated}`}
+              </button>
+            )}
           </>
         )}
 
@@ -138,7 +141,16 @@ export function OnlineLobby(props: { readonly snap: OnlineSnapshot; readonly onL
           </div>
         )}
 
-        {snap.phase === "queued" && (
+        {countdown !== null && countdown > 0 && (
+          <div className="lobby-countdown" role="status" aria-live="assertive">
+            <p className="lobby-countdown-label">The war begins in</p>
+            <p className="lobby-countdown-digit" key={countdown}>
+              {countdown}
+            </p>
+          </div>
+        )}
+
+        {snap.phase === "queued" && countdown === null && (
           <p className="lobby-lead">
             Waiting for {Math.max(0, needed - seated)} more on this map. Keep this screen open; the match starts by itself.
           </p>

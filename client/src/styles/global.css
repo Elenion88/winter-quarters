@@ -4601,3 +4601,42 @@ p.honour.down span {
   color: var(--paper-dim);
   font-weight: 600;
 }
+
+/* The 3-2-1 before a full table is dealt. */
+.lobby-countdown {
+  margin: 14px 0 4px;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  text-align: center;
+}
+.lobby-countdown-label {
+  margin: 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.lobby-countdown-digit {
+  margin: 0;
+  font-size: 4rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  animation: lobby-countdown-pop 900ms ease-out both;
+}
+@keyframes lobby-countdown-pop {
+  from {
+    transform: scale(1.35);
+    opacity: 0.4;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lobby-countdown-digit {
+    animation: none;
+  }
+}

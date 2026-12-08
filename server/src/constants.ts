@@ -26,6 +26,9 @@ export const LIVE_TABLE_TTL_MS = 10 * 60 * 1000;
 export const FINISHED_TABLE_TTL_MS = 60 * 60 * 1000;
 export const EMPTY_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 
+/** Visible 3-2-1 countdown after a multiplayer table fills, before planning opens. */
+export const MATCH_START_COUNTDOWN_MS = 3_000;
+
 /** Async Friends invite codes are four unambiguous characters. */
 export const ROOM_CODE_LENGTH = 4;
 

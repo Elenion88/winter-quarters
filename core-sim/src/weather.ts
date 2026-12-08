@@ -10,7 +10,12 @@ import type { BorderEdge, MapGraph } from "./map-graph.js";
 import type { Mutators } from "./match-state.js";
 import { createMulberry32, hashString, mixSeeds, nextIntInclusive, pickOne } from "./prng.js";
 
-export const BLIZZARD_DRIFT_ROUNDS = 2;
+/**
+ * How long a Local Blizzard blob holds the same tiles before drifting.
+ * Capped at 1 so a storm cannot lock the same player out for multiple rounds.
+ * (Forecast still telegraphs the next blob one round ahead.)
+ */
+export const BLIZZARD_DRIFT_ROUNDS = 1;
 export const SEA_BLOCKADE_ROTATE_ROUNDS = 2;
 export const DEEP_FREEZE_CYCLE_MIN = 3;
 export const DEEP_FREEZE_CYCLE_MAX = 4;
@@ -55,15 +60,20 @@ function hazardsForRound(
 ): readonly Hazard[] {
   const hazards: Hazard[] = [];
 
+  // Resolve Deep Freeze first so Local Blizzards can avoid open ice-bridge landings.
+  const deepFreeze: Extract<Hazard, { kind: "deep_freeze" }> | undefined =
+    mutators.freezingRivers && isDeepFreezeRound(map, hazardSeed, roundNumber)
+      ? generateDeepFreeze(map)
+      : undefined;
+  const blizzardExcluded =
+    deepFreeze !== undefined ? deepFreezeEndpointIds(deepFreeze) : undefined;
+
   if (mutators.blizzards) {
-    const blizzard = generateBlizzard(map, hazardSeed, roundNumber);
+    const blizzard = generateBlizzard(map, hazardSeed, roundNumber, blizzardExcluded);
     if (blizzard !== undefined) hazards.push(blizzard);
   }
 
-  if (mutators.freezingRivers && isDeepFreezeRound(map, hazardSeed, roundNumber)) {
-    const deepFreeze = generateDeepFreeze(map);
-    if (deepFreeze !== undefined) hazards.push(deepFreeze);
-  }
+  if (deepFreeze !== undefined) hazards.push(deepFreeze);
 
   if (mutators.shiftingBlockades) {
     const blockade = generateSeaBlockade(map, hazardSeed, roundNumber);
@@ -82,6 +92,7 @@ function generateBlizzard(
   map: MapGraph,
   hazardSeed: number,
   roundNumber: number,
+  excluded: ReadonlySet<string> | undefined,
 ): Hazard | undefined {
   if (map.territories.length < BLIZZARD_MIN_TERRITORIES) return undefined;
 
@@ -90,11 +101,12 @@ function generateBlizzard(
     mixSeeds(hashString(map.id), hazardSeed >>> 0, hashString("blizzard"), epoch >>> 0),
   );
   const adjacency = buildAdjacency(map);
-  const ids = sortedTerritoryIds(map);
+  const ids = sortedTerritoryIds(map).filter((id) => excluded === undefined || !excluded.has(id));
+  if (ids.length < BLIZZARD_MIN_TERRITORIES) return undefined;
   const size = nextIntInclusive(rng, BLIZZARD_MIN_TERRITORIES, BLIZZARD_MAX_TERRITORIES);
   const startOrder = shuffleCopy(ids, rng);
   for (const start of startOrder) {
-    const blob = growConnectedBlob(adjacency, start, size, rng);
+    const blob = growConnectedBlob(adjacency, start, size, rng, excluded);
     if (blob.length >= BLIZZARD_MIN_TERRITORIES) {
       return { kind: "blizzard", territoryIds: Object.freeze(blob) };
     }
@@ -102,10 +114,22 @@ function generateBlizzard(
   return undefined;
 }
 
-function generateDeepFreeze(map: MapGraph): Hazard | undefined {
+function generateDeepFreeze(
+  map: MapGraph,
+): Extract<Hazard, { kind: "deep_freeze" }> | undefined {
   const edges = sortedEdgeRefs(map.edges.filter((edge) => edge.borderType === "frozen_river"));
   if (edges.length === 0) return undefined;
   return { kind: "deep_freeze", edges: Object.freeze(edges) };
+}
+
+/** Landing tiles of every frozen-river edge opened by an active Deep Freeze. */
+function deepFreezeEndpointIds(deepFreeze: Extract<Hazard, { kind: "deep_freeze" }>): Set<string> {
+  const ids = new Set<string>();
+  for (const edge of deepFreeze.edges) {
+    ids.add(edge.fromId);
+    ids.add(edge.toId);
+  }
+  return ids;
 }
 
 function isDeepFreezeRound(map: MapGraph, hazardSeed: number, roundNumber: number): boolean {
@@ -160,7 +184,7 @@ export function longWinterSealedCount(territoryCount: number, roundNumber: numbe
 
 /**
  * The cold creeps in from the edge of the map: a few more territories every round from
- * round 12, farthest from the centre first, and never more than two fifths of the map.
+ * round 12, farthest from the centre first and evenly around the map, and never more than two fifths of the map.
  * Sealing whole rings froze 21 of 25 territories by round 14 and left nothing to play for.
  */
 function generateLongWinter(map: MapGraph, roundNumber: number): Hazard | undefined {
@@ -179,6 +203,7 @@ function growConnectedBlob(
   start: TerritoryId,
   targetSize: number,
   rng: () => number,
+  excluded: ReadonlySet<string> | undefined,
 ): TerritoryId[] {
   const selected = new Set<string>([start]);
   const ordered: TerritoryId[] = [start];
@@ -187,6 +212,7 @@ function growConnectedBlob(
     const seenFrontier = new Set<string>();
     for (const id of ordered) {
       for (const neighbor of adjacency.get(id) ?? []) {
+        if (excluded?.has(neighbor)) continue;
         if (!selected.has(neighbor) && !seenFrontier.has(neighbor)) {
           seenFrontier.add(neighbor);
           frontier.push(neighbor);
@@ -213,41 +239,79 @@ function shuffleCopy<T>(items: readonly T[], rng: () => number): T[] {
   return copy;
 }
 
+/**
+ * Rings of territories by distance from the middle of the map, outermost first; the last
+ * ring is the centre. Distances are counted from the territory nearest the geometric
+ * centroid, and each ring is ordered so that any first few of it are spread around the
+ * map rather than bunched on one flank.
+ */
 function computeOuterRings(map: MapGraph): readonly (readonly TerritoryId[])[] {
   const adjacency = buildAdjacency(map);
   const ids = sortedTerritoryIds(map);
   if (ids.length === 0) return [];
 
-  const center = pickGraphCenter(ids, adjacency);
+  const center = pickGeometricCenter(map, ids);
   const distances = bfsDistances(center, adjacency);
   let maxDistance = 0;
   for (const id of ids) {
     maxDistance = Math.max(maxDistance, distances.get(id) ?? 0);
   }
 
+  const anchors = new Map(map.territories.map((territory) => [territory.id as string, territory.labelAnchor]));
+  const origin = anchors.get(center) ?? { x: 0, y: 0 };
+  const angle = (id: TerritoryId): number => {
+    const at = anchors.get(id) ?? origin;
+    return Math.atan2(at.y - origin.y, at.x - origin.x);
+  };
+
   const rings: TerritoryId[][] = [];
   for (let distance = maxDistance; distance >= 0; distance -= 1) {
     const band = ids.filter((id) => (distances.get(id) ?? 0) === distance);
-    if (band.length > 0) rings.push(band);
+    if (band.length === 0) continue;
+    band.sort((x, y) => angle(x) - angle(y) || compareId(x, y));
+    rings.push(spreadAround(band));
   }
   return rings;
 }
 
-function pickGraphCenter(
-  ids: readonly TerritoryId[],
-  adjacency: ReadonlyMap<string, readonly TerritoryId[]>,
-): TerritoryId {
-  let best = ids[0] as TerritoryId;
-  let bestScore = Number.POSITIVE_INFINITY;
+/** Reorder a list laid out around a circle so every prefix of it is evenly spaced. */
+function spreadAround<T>(items: readonly T[]): T[] {
+  let bits = 0;
+  while (1 << bits < items.length) bits += 1;
+  const key = (index: number): number => {
+    let reversed = 0;
+    for (let bit = 0; bit < bits; bit += 1) reversed |= ((index >> bit) & 1) << (bits - 1 - bit);
+    return reversed;
+  };
+  return items
+    .map((item, index) => ({ item, order: key(index) }))
+    .sort((x, y) => x.order - y.order)
+    .map((entry) => entry.item);
+}
+
+function pickGeometricCenter(map: MapGraph, ids: readonly TerritoryId[]): TerritoryId {
+  let cx = 0;
+  let cy = 0;
+  const byId = new Map(map.territories.map((territory) => [territory.id as string, territory]));
   for (const id of ids) {
-    const distances = bfsDistances(id, adjacency);
-    let eccentricity = 0;
-    for (const other of ids) {
-      eccentricity = Math.max(eccentricity, distances.get(other) ?? 0);
-    }
-    if (eccentricity < bestScore || (eccentricity === bestScore && id < best)) {
+    const node = byId.get(id);
+    if (!node) continue;
+    cx += node.labelAnchor.x;
+    cy += node.labelAnchor.y;
+  }
+  const n = ids.length || 1;
+  cx /= n;
+  cy /= n;
+
+  let best = ids[0] as TerritoryId;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const id of ids) {
+    const node = byId.get(id);
+    if (!node) continue;
+    const dist = Math.hypot(node.labelAnchor.x - cx, node.labelAnchor.y - cy);
+    if (dist < bestDist || (dist === bestDist && id < best)) {
       best = id;
-      bestScore = eccentricity;
+      bestDist = dist;
     }
   }
   return best;

@@ -97,10 +97,10 @@ describe("generateWeather", () => {
     }
   });
 
-  it("holds blizzard and sea blockade locations steady for their drift windows", () => {
+  it("holds sea blockade locations steady for their rotate windows", () => {
     const hazardSeed = 0xdecafbad;
     for (let epoch = 0; epoch < 5; epoch += 1) {
-      const firstRound = epoch * BLIZZARD_DRIFT_ROUNDS + 1;
+      const firstRound = epoch * SEA_BLOCKADE_ROTATE_ROUNDS + 1;
       const secondRound = firstRound + 1;
       const first = generateWeather({
         map,
@@ -114,9 +114,66 @@ describe("generateWeather", () => {
         roundNumber: secondRound,
         mutators: allWeatherMutatorsOn,
       });
-      expect(blizzardOf(first.activeHazards)).toEqual(blizzardOf(second.activeHazards));
       expect(blockadeOf(first.activeHazards)).toEqual(blockadeOf(second.activeHazards));
     }
+  });
+
+  it("drifts Local Blizzard every round so the same tiles are never held for multi-round lockouts", () => {
+    expect(BLIZZARD_DRIFT_ROUNDS).toBe(1);
+    const hazardSeed = 0xdecafbad;
+    const keys: string[] = [];
+    for (let roundNumber = 1; roundNumber <= 8; roundNumber += 1) {
+      const weather = generateWeather({
+        map,
+        hazardSeed,
+        roundNumber,
+        mutators: allWeatherMutatorsOn,
+      });
+      const blob = blizzardOf(weather.activeHazards);
+      if (!blob || !("territoryIds" in blob)) continue;
+      keys.push([...blob.territoryIds].sort().join("|"));
+    }
+    expect(keys.length).toBeGreaterThan(1);
+    // Consecutive rounds must not reuse the same sealed set.
+    for (let index = 1; index < keys.length; index += 1) {
+      expect(keys[index]).not.toEqual(keys[index - 1]);
+    }
+  });
+
+  it("excludes Deep Freeze bridge endpoints from Local Blizzard targets", () => {
+    expect(frozenRiverEndpoints(map).size).toBeGreaterThan(0);
+
+    let freezeRoundsChecked = 0;
+    let blizzardAlongsideFreeze = 0;
+    for (let seed = 0; seed < 200; seed += 1) {
+      for (let roundNumber = 1; roundNumber <= 16; roundNumber += 1) {
+        const weather = generateWeather({
+          map,
+          hazardSeed: (seed * 2654435761) >>> 0,
+          roundNumber,
+          mutators: allWeatherMutatorsOn,
+        });
+        const freeze = weather.activeHazards.find((hazard) => hazard.kind === "deep_freeze");
+        if (!freeze || freeze.kind !== "deep_freeze") continue;
+        freezeRoundsChecked += 1;
+
+        const bridgeEnds = new Set<string>();
+        for (const edge of freeze.edges) {
+          bridgeEnds.add(edge.fromId);
+          bridgeEnds.add(edge.toId);
+        }
+        expect(bridgeEnds.size).toBeGreaterThan(0);
+
+        const blizzard = weather.activeHazards.find((hazard) => hazard.kind === "blizzard");
+        if (!blizzard || blizzard.kind !== "blizzard") continue;
+        blizzardAlongsideFreeze += 1;
+        for (const id of blizzard.territoryIds) {
+          expect(bridgeEnds.has(id)).toBe(false);
+        }
+      }
+    }
+    expect(freezeRoundsChecked).toBeGreaterThan(0);
+    expect(blizzardAlongsideFreeze).toBeGreaterThan(0);
   });
 
   it("only fires deep freeze on the seeded 3-or-4-round cycle", () => {
@@ -171,7 +228,7 @@ describe("generateWeather", () => {
       generateWeather({
         map,
         hazardSeed: 1,
-        roundNumber: LONG_WINTER_START_ROUND + BLIZZARD_DRIFT_ROUNDS,
+        roundNumber: LONG_WINTER_START_ROUND + 2,
         mutators: allWeatherMutatorsOn,
       }).activeHazards,
     );
@@ -179,6 +236,45 @@ describe("generateWeather", () => {
     expect(later.length).toBeGreaterThan(start.length);
     for (const id of start) {
       expect(later).toContain(id);
+    }
+  });
+
+  it("seals Long Winter from the geometric center so the first wave is not one flank", () => {
+    const start = longWinterOf(
+      generateWeather({
+        map,
+        hazardSeed: 1,
+        roundNumber: LONG_WINTER_START_ROUND,
+        mutators: allWeatherMutatorsOn,
+      }).activeHazards,
+    );
+    expect(start.length).toBeGreaterThan(0);
+
+    const cx =
+      map.territories.reduce((sum, territory) => sum + territory.labelAnchor.x, 0) /
+      map.territories.length;
+    const cy =
+      map.territories.reduce((sum, territory) => sum + territory.labelAnchor.y, 0) /
+      map.territories.length;
+
+    const sealed = new Set(start);
+    let left = 0;
+    let right = 0;
+    let above = 0;
+    let below = 0;
+    for (const territory of map.territories) {
+      if (!sealed.has(territory.id)) continue;
+      if (territory.labelAnchor.x < cx) left += 1;
+      else right += 1;
+      if (territory.labelAnchor.y < cy) above += 1;
+      else below += 1;
+    }
+    // A balanced outer wave should touch both map halves when it has enough tiles.
+    if (start.length >= 4) {
+      expect(left).toBeGreaterThan(0);
+      expect(right).toBeGreaterThan(0);
+      expect(above).toBeGreaterThan(0);
+      expect(below).toBeGreaterThan(0);
     }
   });
 
@@ -237,8 +333,9 @@ describe("generateWeather", () => {
     expect(sequence(10, map)).not.toEqual(sequence(10, tinyMap));
   });
 
-  it("keeps sea blockade rotation on the same cadence as blizzard drift", () => {
-    expect(SEA_BLOCKADE_ROTATE_ROUNDS).toBe(BLIZZARD_DRIFT_ROUNDS);
+  it("drifts blizzards every round and rotates blockades every two", () => {
+    expect(SEA_BLOCKADE_ROTATE_ROUNDS).toBe(2);
+    expect(BLIZZARD_DRIFT_ROUNDS).toBe(1);
   });
 });
 
@@ -248,6 +345,20 @@ function blizzardOf(hazards: readonly { kind: string; territoryIds?: readonly st
 
 function blockadeOf(hazards: readonly { kind: string; edges?: unknown }[]) {
   return hazards.find((hazard) => hazard.kind === "sea_blockade");
+}
+
+function hasDeepFreeze(hazards: readonly { kind: string }[]): boolean {
+  return hazards.some((hazard) => hazard.kind === "deep_freeze");
+}
+
+function frozenRiverEndpoints(board: typeof map): Set<string> {
+  const ids = new Set<string>();
+  for (const edge of board.edges) {
+    if (edge.borderType !== "frozen_river") continue;
+    ids.add(edge.fromId);
+    ids.add(edge.toId);
+  }
+  return ids;
 }
 
 function longWinterOf(

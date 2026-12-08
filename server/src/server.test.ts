@@ -8,7 +8,7 @@ import { request, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { GRACE_MS, QUICK_PLAY_MS } from "./constants.js";
+import { GRACE_MS, MATCH_START_COUNTDOWN_MS, QUICK_PLAY_MS } from "./constants.js";
 import type { AuthoritativeMatch } from "./match.js";
 import type { PlayerView, ServerMessage } from "./protocol.js";
 import { startGameServer, type RunningServer } from "./server.js";
@@ -587,6 +587,46 @@ describe("multiplayer server", () => {
     expect(sent[0]!.title).toContain("waiting on you");
   });
 
+  it("shows a 3-2-1 countdown after a friends table fills", async () => {
+    const server = await listen({ startCountdownMs: MATCH_START_COUNTDOWN_MS });
+    const created = await postRoom(server, { mapId: "the-crossing", playerCount: 2 });
+    const [a, b] = await Promise.all([connect(server), connect(server)]);
+    a.send({ type: "join_room", code: created.code });
+    const waiting = (await a.message((message) => message.type === "room")) as Extract<
+      ServerMessage,
+      { type: "room" }
+    >;
+    expect(waiting.seated).toBe(1);
+    expect(waiting.countdown).toBeNull();
+    b.send({ type: "join_room", code: created.code });
+    const ready = (await a.message(
+      (message) => message.type === "room" && message.countdown === 3,
+    )) as Extract<ServerMessage, { type: "room" }>;
+    expect(ready.seated).toBe(2);
+    server.tick(1_000);
+    await a.message((message) => message.type === "room" && message.countdown === 2);
+    server.tick(2_000);
+    await a.message((message) => message.type === "room" && message.countdown === 1);
+    server.tick(MATCH_START_COUNTDOWN_MS);
+    const view = await a.state();
+    expect(view.phase).toBe("planning");
+  });
+
+  it("counts the shared table down once someone starts the war, and seats a late arrival", async () => {
+    const server = await listen({ startCountdownMs: MATCH_START_COUNTDOWN_MS });
+    const [a, b, c] = await Promise.all([connect(server), connect(server), connect(server)]);
+    a.send({ type: "join_open" });
+    b.send({ type: "join_open" });
+    await a.message((message) => message.type === "room" && message.seated === 2);
+    a.send({ type: "start_open", mapId: "five-fingers" });
+    await b.message((message) => message.type === "room" && message.countdown === 3);
+    c.send({ type: "join_open" });
+    await c.message((message) => message.type === "room" && message.seated === 3 && message.countdown === 3);
+    server.tick(MATCH_START_COUNTDOWN_MS);
+    const views = await Promise.all([a.state(), b.state(), c.state()]);
+    expect(new Set(views.map((view) => view.you)).size).toBe(3);
+  });
+
   it("serves the client bundle and the JSON API on one port", async () => {
     const root = mkdtempSync(join(tmpdir(), "wq-client-"));
     try {
@@ -637,6 +677,8 @@ async function listen(
     autoTick: false,
     now: 0,
     nextCode: sequentialCodes(),
+    // Tables deal at once unless a test asks for the 3-2-1.
+    startCountdownMs: 0,
     ...options,
   });
   servers.push(server);
