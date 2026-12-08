@@ -20,7 +20,21 @@ import {
 import { useMemo, useState } from "react";
 import type { DraftArrow, TargetKind } from "../map/MapContent";
 import { territoryInfo, territoryName, type FogBand, type TerritoryInfo } from "./describe";
-import { playEntrenchSet, playMarchDrawn, playMarchSet, playMilitia, playPingDrop, playPlanningTap } from "./feedback";
+import {
+  playCardArm,
+  playCardBack,
+  playCardSet,
+  playEntrenchSet,
+  playMarchDrawn,
+  playMarchSet,
+  playMilitia,
+  playPingDrop,
+  playPlanningTap,
+  playRefusal,
+  playSliderTick,
+  playTabTurn,
+  playUndo,
+} from "./feedback";
 import {
   PING_CAP,
   addEntrench,
@@ -143,7 +157,13 @@ interface Tools {
 }
 
 export function usePlanning(input: PlanningInput): Planning {
-  const { map, state, you, draft, setDraft, orderCap, fogBands, notify } = input;
+  const { map, state, you, draft, setDraft, orderCap, fogBands } = input;
+  const say = input.notify;
+  /** A tap the table refuses: say why, with a knock. */
+  const notify = (text: string) => {
+    playRefusal();
+    say(text);
+  };
   const active = input.active && you !== null;
 
   const fresh = (): Tools => ({
@@ -338,14 +358,14 @@ export function usePlanning(input: PlanningInput): Planning {
         );
         return;
       }
-      playMarchSet();
+      playCardSet();
       const next = playCard(draft, { card: armed, territoryId: id });
       const marching = draft.tacticalOrders.some((order) => order.type === "march" && order.fromId === id);
       if (CARDS[armed].rides && !marching && !orderFor(draft, id)) {
         // The card waits on its march: go straight to ordering one from here.
         setDraft({ ...next, selectedFromId: id });
         set({ armed: null, inspectId: null, tab: "orders" });
-        notify(`${CARDS[armed].name} is ready at ${territoryName(map, id)}. Now tap where its march goes.`);
+        say(`${CARDS[armed].name} is ready at ${territoryName(map, id)}. Now tap where its march goes.`);
         return;
       }
       setDraft(next);
@@ -414,6 +434,7 @@ export function usePlanning(input: PlanningInput): Planning {
     tab,
     setTab: (next) => {
       if (next === tab) return;
+      playTabTurn();
       if (active) setDraft(clearMarch(draft));
       set({ tab: next, inspectId: null, armed: null });
     },
@@ -428,10 +449,13 @@ export function usePlanning(input: PlanningInput): Planning {
         notify(`A card uses one of your ${orderCap} orders, and all of them are given. Remove one first.`);
         return;
       }
+      playCardArm();
       set({ armed: card === armed ? null : card, inspectId: null });
     },
     removeCard: () => {
-      if (active) setDraft(withdrawCard(draft));
+      if (!active) return;
+      playCardBack();
+      setDraft(withdrawCard(draft));
     },
     pingKind: tools.pingKind,
     setPingKind: (kind) => set({ pingKind: kind }),
@@ -459,10 +483,13 @@ export function usePlanning(input: PlanningInput): Planning {
     },
     removeOrder: (index) => {
       if (!active) return;
+      playUndo();
       setDraft(removeOrderAt(draft, index));
     },
     setPendingTroops: (troops) => {
       if (!active || !pending) return;
+      const next = Math.max(1, Math.min(pending.max, troops));
+      if (next !== pending.troops) playSliderTick(pending.max > 1 ? (next - 1) / (pending.max - 1) : 1);
       setDraft(adjustPendingTroops(draft, troops, pending.max));
     },
     commitPending: () => {
@@ -493,6 +520,7 @@ export function usePlanning(input: PlanningInput): Planning {
     },
     takeMilitia: (id, amount) => {
       if (!active) return;
+      playUndo();
       setDraft(withdrawReinforcement(draft, id, amount));
     },
     removePing: (id) => {
@@ -501,6 +529,8 @@ export function usePlanning(input: PlanningInput): Planning {
     },
     undo: () => {
       if (!active) return;
+      if (draft.card && !draft.pendingMarchToId && !draft.selectedFromId) playCardBack();
+      else playUndo();
       const next = removeLastOrder(draft);
       setDraft(next);
       // Taking militia back re-opens the militia step.

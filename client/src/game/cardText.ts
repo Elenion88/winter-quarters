@@ -50,3 +50,19 @@ export function cardRule(): string {
 function ordinal(n: number): string {
   return n === 2 ? "second" : n === 3 ? "third" : n === 4 ? "fourth" : `${n}th`;
 }
+
+/** How a card is drawn: its emblem and which kind of play it is. */
+export type CardKind = "attack" | "defence" | "supply";
+export const CARD_LOOK: Readonly<Record<CardId, { readonly icon: "soldier" | "swords" | "cannon" | "tree" | "shield" | "flag" | "bridge" | "march" | "snowflake" | "eye"; readonly kind: CardKind }>> = {
+  levy: { icon: "soldier", kind: "supply" },
+  sappers: { icon: "swords", kind: "attack" },
+  bombardment: { icon: "cannon", kind: "attack" },
+  ambush: { icon: "tree", kind: "defence" },
+  redoubt: { icon: "shield", kind: "defence" },
+  rearguard: { icon: "flag", kind: "defence" },
+  guides: { icon: "bridge", kind: "attack" },
+  forced_march: { icon: "march", kind: "attack" },
+  winter_stores: { icon: "snowflake", kind: "defence" },
+  spies: { icon: "eye", kind: "supply" },
+};
+export const CARD_KIND_WORD: Readonly<Record<CardKind, string>> = { attack: "Attack", defence: "Defence", supply: "Supply" };

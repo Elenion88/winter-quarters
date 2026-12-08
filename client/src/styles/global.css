@@ -4194,3 +4194,308 @@ p.honour.down span {
   font: 700 12px var(--font-ui);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
 }
+
+/* --- Delight: cards that look like cards, counters that pop, seals, banners ----------------- */
+
+.hand-card {
+  position: relative;
+  gap: 6px;
+  padding: 0 0 9px;
+  overflow: hidden;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease;
+  animation: card-deal 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+  animation-delay: calc(var(--i, 0) * 0.09s);
+}
+
+.hand-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--paper-line);
+  background: var(--band, rgba(60, 44, 20, 0.1));
+}
+
+.hand-card.attack {
+  --band: rgba(170, 52, 44, 0.16);
+  --emblem: #a3352c;
+}
+
+.hand-card.defence {
+  --band: rgba(44, 92, 150, 0.16);
+  --emblem: #2c5c96;
+}
+
+.hand-card.supply {
+  --band: rgba(170, 128, 30, 0.2);
+  --emblem: #8a6410;
+}
+
+.hand-card-emblem {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--emblem, #6a655c);
+  color: #fff8e6;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+
+.hand-card-emblem .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.hand-card-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hand-card .hand-card-title strong {
+  font: 700 18px/1.1 var(--font-display);
+  color: var(--paper-ink);
+}
+
+.hand-card .hand-card-title em {
+  color: var(--emblem, var(--paper-dim));
+  font: 700 10px/1.3 var(--font-body, inherit);
+  font-style: normal;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.hand-card .hand-card-text {
+  padding: 0 10px;
+  color: var(--paper-dim);
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.hand-card:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+}
+
+.hand-card.on {
+  transform: translateY(-5px) rotate(-1.2deg);
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 10px 18px rgba(0, 0, 0, 0.45);
+}
+
+@keyframes card-deal {
+  from {
+    opacity: 0;
+    transform: translateY(26px) rotate(-5deg);
+  }
+}
+
+.order-chip.card-chip {
+  animation: chip-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.order-chip {
+  animation: chip-in 0.22s ease-out;
+}
+
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+/* A counter's number jumps when it changes. */
+.troop-count.bump {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: count-bump 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+@keyframes count-bump {
+  from {
+    transform: scale(1.55);
+  }
+}
+
+/* The lock button breathes once every order is given. */
+.btn.primary.ready {
+  animation: ready-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes ready-glow {
+  50% {
+    box-shadow:
+      0 0 0 3px rgba(255, 215, 106, 0.28),
+      0 6px 18px rgba(255, 190, 60, 0.3);
+  }
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+/* Lock in: a wax seal comes down on the map. */
+.seal-stamp {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: seal-fade 1.15s ease-in forwards;
+}
+
+.seal-stamp span {
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d2493c, #8f1f18 70%);
+  color: #ffe9c9;
+  box-shadow:
+    0 0 0 5px rgba(143, 31, 24, 0.55),
+    0 10px 26px rgba(0, 0, 0, 0.55),
+    inset 0 -6px 10px rgba(0, 0, 0, 0.3);
+  animation: seal-press 0.32s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+
+.seal-stamp .icon {
+  width: 40px;
+  height: 40px;
+}
+
+.seal-stamp em {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(11, 20, 29, 0.9);
+  color: #ffe9c9;
+  font: 700 13px/1.3 var(--font-body, inherit);
+  font-style: normal;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@keyframes seal-press {
+  from {
+    opacity: 0;
+    transform: scale(2.4) rotate(-18deg);
+  }
+}
+
+@keyframes seal-fade {
+  0%,
+  62% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* A new round is called across the map. */
+.round-banner {
+  position: absolute;
+  top: 34%;
+  left: 0;
+  right: 0;
+  z-index: 18;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  animation: banner-sweep 1.7s ease-in-out forwards;
+}
+
+.round-banner span {
+  padding: 8px 34px;
+  background: linear-gradient(90deg, transparent, rgba(11, 20, 29, 0.92) 18%, rgba(11, 20, 29, 0.92) 82%, transparent);
+  color: #ffe9a3;
+  font: 700 30px/1.2 var(--font-display);
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+@keyframes banner-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+  18%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(40px);
+    visibility: hidden;
+  }
+}
+
+/* Victory: gold leaf and snow. */
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 17;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti i {
+  position: absolute;
+  top: -14px;
+  border-radius: 1px;
+  opacity: 0;
+  animation: confetti-fall linear forwards;
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift), 78vh) rotate(var(--turn));
+  }
+}
+
+.victory-dock.won .victory-crest {
+  animation: crest-in 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+}
+
+@keyframes crest-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-30deg);
+  }
+}
+
+.honour {
+  animation: chip-in 0.4s ease-out 0.5s backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti,
+  .round-banner,
+  .seal-stamp {
+    display: none;
+  }
+  .btn.primary.ready,
+  .troop-count.bump {
+    animation: none;
+  }
+}

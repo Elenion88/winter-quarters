@@ -21,7 +21,19 @@ import {
   weatherReport,
   type FogBand,
 } from "../game/describe";
-import { isMuted, playSealStamp, playWoodClick, toggleMute } from "../game/feedback";
+import {
+  isMuted,
+  playCardsDealt,
+  playDefeat,
+  playHonour,
+  playRefusal,
+  playRivalSealed,
+  playRoundOpens,
+  playSealStamp,
+  playVictory,
+  playWoodClick,
+  toggleMute,
+} from "../game/feedback";
 import { pulse } from "../game/haptics";
 import { isMusicOn, refreshAudio, setMood, setMusicOn, setStorm } from "../game/music";
 import type { OrderDraft } from "../game/orderDraft";
@@ -232,6 +244,7 @@ export function MatchScreen(props: MatchScreenProps) {
   // Say so when a new round opens with a card that was not in hand the round before.
   const hand = you ? handOf(state, you) : NO_CARDS;
   const seenHand = useRef<{ round: number; hand: readonly CardId[] } | null>(null);
+  const [banner, setBanner] = useState(0);
   const planningNow = mode === "planning";
   useEffect(() => {
     if (!planningNow || !you) return;
@@ -248,12 +261,17 @@ export function MatchScreen(props: MatchScreenProps) {
       old.splice(index, 1);
       return false;
     });
+    if (fresh.length > 0) playCardsDealt();
+    else playRoundOpens();
+    setBanner(state.roundNumber);
     if (fresh.length > 0) {
       notify(`New ${fresh.length === 1 ? "card" : "cards"}: ${fresh.map((card) => CARDS[card].name).join(" and ")}. Find ${fresh.length === 1 ? "it" : "them"} under Cards.`, "info");
     }
   }, [planningNow, state.roundNumber]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (notice) notify(notice, "error");
+    if (!notice) return;
+    playRefusal();
+    notify(notice, "error");
   }, [notice, notify]);
 
   // --- What the map shows ----------------------------------------------------------------
@@ -313,6 +331,23 @@ export function MatchScreen(props: MatchScreenProps) {
   useEffect(() => {
     setMood(replaying ? "replay" : mode === "victory" ? (won ? "victory" : "defeat") : "planning");
   }, [replaying, mode, won]);
+  // The verdict gets its own call on the horns, once, when the result screen opens.
+  const decided = mode === "victory" && !replaying;
+  useEffect(() => {
+    if (!decided) return;
+    if (won) playVictory();
+    else playDefeat();
+    if (won && props.honours) playHonour();
+  }, [decided, won]);
+  // At an online table, hear a rival seal their orders while you are still thinking.
+  const sealedRivals = props.seatStatus
+    ? [...props.seatStatus].filter(([id, seat]) => id !== you && seat.locked).length
+    : 0;
+  const sealedBefore = useRef(0);
+  useEffect(() => {
+    if (mode === "planning" && sealedRivals > sealedBefore.current) playRivalSealed();
+    sealedBefore.current = sealedRivals;
+  }, [sealedRivals, mode]);
   const stormLevel = weather.now.some((item) => item.kind === "blizzard" || item.kind === "long_winter")
     ? 1
     : weather.now.some((item) => item.kind === "deep_freeze")
@@ -362,9 +397,11 @@ export function MatchScreen(props: MatchScreenProps) {
   }, []);
 
   // --- Dock ------------------------------------------------------------------------------
+  const [stamp, setStamp] = useState(0);
   const lock = () => {
     playSealStamp();
     pulse("lockIn");
+    setStamp((n) => n + 1);
     props.onLock();
   };
 
@@ -623,6 +660,20 @@ export function MatchScreen(props: MatchScreenProps) {
           />
         )}
         <ToastStack toaster={toaster} />
+        {banner > 0 && mode === "planning" && banner === state.roundNumber && (
+          <div className="round-banner" key={banner} aria-hidden="true">
+            <span>{round.roundsLeft === 0 ? "Final round" : `Round ${banner}`}</span>
+          </div>
+        )}
+        {stamp > 0 && (
+          <div className="seal-stamp" key={stamp} aria-hidden="true">
+            <span>
+              <Icon name="lock" />
+            </span>
+            <em>Orders sealed</em>
+          </div>
+        )}
+        {decided && won && <Confetti />}
       </main>
 
       {layout === "wide" ? (
@@ -829,3 +880,41 @@ export function MatchScreen(props: MatchScreenProps) {
 }
 
 const EMPTY_MILITIA: ReadonlyMap<TerritoryId, number> = new Map();
+
+const CONFETTI = ["#ffd76a", "#fff3c4", "#c9a35a", "#bfe6fb", "#ffffff"];
+
+/** A handful of gold leaf and snow thrown over the map when the war is won. */
+function Confetti() {
+  const pieces = useMemo(
+    () =>
+      Array.from({ length: 36 }, (_, index) => ({
+        left: Math.random() * 100,
+        delay: Math.random() * 0.7,
+        fall: 1.8 + Math.random() * 1.6,
+        drift: (Math.random() * 2 - 1) * 60,
+        turn: (Math.random() * 2 - 1) * 540,
+        size: 6 + Math.random() * 7,
+        colour: CONFETTI[index % CONFETTI.length]!,
+      })),
+    [],
+  );
+  return (
+    <div className="confetti" aria-hidden="true">
+      {pieces.map((piece, index) => (
+        <i
+          key={index}
+          style={{
+            left: `${piece.left}%`,
+            width: piece.size,
+            height: piece.size * 0.6,
+            background: piece.colour,
+            animationDelay: `${piece.delay}s`,
+            animationDuration: `${piece.fall}s`,
+            ["--drift" as string]: `${piece.drift}px`,
+            ["--turn" as string]: `${piece.turn}deg`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}

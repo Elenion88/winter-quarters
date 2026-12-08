@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { playSheet } from "../game/feedback";
 import { Icon } from "./icons";
 
 interface SheetProps {
@@ -23,6 +24,12 @@ export function Sheet(props: SheetProps) {
   const titleId = useId();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+    playSheet(true);
+    return () => playSheet(false);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

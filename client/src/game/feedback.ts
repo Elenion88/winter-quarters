@@ -26,6 +26,10 @@ const BANK = {
   boom: 2, // cannon
   ice: 2, // ice splitting
   bell: 1, // signal bell
+  card: 3, // a card laid on the table
+  slide: 3, // a card drawn across the table
+  fan: 1, // cards fanned out
+  shove: 2, // a card pushed back
 } as const;
 type SampleName = keyof typeof BANK;
 
@@ -312,6 +316,178 @@ export function playEmote(): void {
   sample(ac, "tap", { gain: 0.18, rate: 1.9, vary: 0.05, room: 0.15, delay: 0.07 });
 }
 
+// --- Cards -----------------------------------------------------------------------
+
+/** A card picked up from the hand. */
+export function playCardArm(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "slide", { gain: 0.4, rate: 1.05, vary: 0.06, room: 0.1 });
+}
+
+/** A card laid on a territory. */
+export function playCardSet(): void {
+  pulse("card");
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "card", { gain: 0.55, rate: 1, vary: 0.05, room: 0.15 });
+  sample(ac, "tap", { gain: 0.2, rate: 0.9, vary: 0.05, room: 0.1, delay: 0.05 });
+}
+
+/** A card taken back into the hand. */
+export function playCardBack(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "shove", { gain: 0.38, rate: 1.1, vary: 0.05, room: 0.1 });
+}
+
+/** New cards dealt at the start of a round. */
+export function playCardsDealt(): void {
+  pulse("card");
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "fan", { gain: 0.5, rate: 1, vary: 0.03, room: 0.2 });
+  sample(ac, "bell", { gain: 0.1, rate: 1.8, vary: 0, room: 0.5, delay: 0.3 });
+}
+
+// --- Small interface moments -----------------------------------------------------
+
+/** Switching between Militia, Orders, Cards and Signals: a leaf of the order book. */
+export function playTabTurn(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "page", { gain: 0.2, rate: 1.35, vary: 0.06, room: 0.05 });
+}
+
+/** Something taken back: an order struck out, militia lifted off the map. */
+export function playUndo(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "cloth", { gain: 0.26, rate: 1.25, vary: 0.06, room: 0.05 });
+  sample(ac, "tap", { gain: 0.14, rate: 0.8, vary: 0.05, room: 0.05, delay: 0.04 });
+}
+
+/** The table says no: a dull knock, and a double buzz in the hand. */
+export function playRefusal(): void {
+  pulse("refuse");
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "thud", { gain: 0.3, rate: 1.2, vary: 0.03, room: 0.05, muffle: 1400 });
+  sample(ac, "thud", { gain: 0.22, rate: 1.1, vary: 0.03, room: 0.05, muffle: 1400, delay: 0.11 });
+}
+
+let lastTick = 0;
+/** One notch of the troop slider. Rises in pitch with the size of the column. */
+export function playSliderTick(share: number): void {
+  const now = typeof performance !== "undefined" ? performance.now() : 0;
+  if (now - lastTick < 45) return;
+  lastTick = now;
+  pulse("tick");
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "tap", { gain: 0.14, rate: 1.3 + Math.max(0, Math.min(1, share)) * 0.7, vary: 0.01, room: 0 });
+}
+
+/** A new round opens for orders: a drum beat and a far bell. */
+export function playRoundOpens(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "thud", { gain: 0.34, rate: 0.7, vary: 0.02, room: 0.45 });
+  sample(ac, "thud", { gain: 0.26, rate: 0.7, vary: 0.02, room: 0.45, delay: 0.16 });
+  sample(ac, "bell", { gain: 0.08, rate: 1.2, vary: 0, room: 0.6, delay: 0.3, muffle: 3200 });
+}
+
+/** A rival seals their orders while you are still thinking. */
+export function playRivalSealed(): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "seal", { gain: 0.22, rate: 1.15, vary: 0.04, room: 0.5, muffle: 2200, pan: spread() });
+}
+
+/** A sheet or the guide opening or closing. */
+export function playSheet(open: boolean): void {
+  const ac = ready();
+  if (!ac) return;
+  sample(ac, "page", { gain: 0.24, rate: open ? 0.9 : 1.15, vary: 0.05, room: 0.1 });
+}
+
+// --- Stingers --------------------------------------------------------------------
+
+/** One brass-like note: two detuned saws through a filter that opens and closes. */
+function horn(ac: AudioContext, midi: number, at: number, seconds: number, level: number): void {
+  if (!masterGain) return;
+  const freq = 440 * 2 ** ((midi - 69) / 12);
+  const out = ac.createGain();
+  const filter = ac.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.Q.value = 0.8;
+  const t0 = ac.currentTime + at;
+  filter.frequency.setValueAtTime(freq * 1.2, t0);
+  filter.frequency.linearRampToValueAtTime(freq * 4.5, t0 + 0.06);
+  filter.frequency.exponentialRampToValueAtTime(freq * 1.6, t0 + seconds);
+  out.gain.setValueAtTime(0.0001, t0);
+  out.gain.exponentialRampToValueAtTime(level, t0 + 0.035);
+  out.gain.setValueAtTime(level * 0.85, t0 + seconds * 0.6);
+  out.gain.exponentialRampToValueAtTime(0.0001, t0 + seconds);
+  for (const detune of [-6, 6]) {
+    const osc = ac.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = freq;
+    osc.detune.value = detune;
+    osc.connect(filter);
+    osc.start(t0);
+    osc.stop(t0 + seconds + 0.05);
+  }
+  filter.connect(out);
+  out.connect(masterGain);
+  if (reverbIn) {
+    const send = ac.createGain();
+    send.gain.value = 0.5;
+    out.connect(send);
+    send.connect(reverbIn);
+  }
+}
+
+/** The war is won: a rising call on the horns, a drum under it and a bell on top. */
+export function playVictory(): void {
+  pulse("victory");
+  const ac = ready();
+  if (!ac) return;
+  // G C E G, then the full chord held.
+  const call: readonly [number, number, number][] = [
+    [55, 0, 0.2],
+    [60, 0.18, 0.2],
+    [64, 0.36, 0.2],
+    [67, 0.54, 0.9],
+  ];
+  for (const [note, at, len] of call) horn(ac, note, at, len, 0.11);
+  for (const note of [48, 60, 64]) horn(ac, note, 0.54, 0.9, 0.06);
+  sample(ac, "thud", { gain: 0.5, rate: 0.6, vary: 0, room: 0.5 });
+  sample(ac, "thud", { gain: 0.55, rate: 0.55, vary: 0, room: 0.6, delay: 0.54 });
+  sample(ac, "bell", { gain: 0.2, rate: 1.5, vary: 0, room: 0.6, delay: 0.56 });
+}
+
+/** The war is lost: two falling notes and a low bell. */
+export function playDefeat(): void {
+  pulse("defeat");
+  const ac = ready();
+  if (!ac) return;
+  horn(ac, 58, 0, 0.5, 0.08);
+  horn(ac, 55, 0.45, 0.6, 0.08);
+  horn(ac, 51, 1.0, 1.2, 0.08);
+  horn(ac, 43, 1.0, 1.2, 0.05);
+  sample(ac, "bell", { gain: 0.2, rate: 0.6, vary: 0, room: 0.7, delay: 1.0, muffle: 2000 });
+}
+
+/** A medal, a title or a ring earned: three bright bells going up. */
+export function playHonour(): void {
+  const ac = ready();
+  if (!ac) return;
+  [1.5, 1.89, 2.25].forEach((rate, index) => {
+    sample(ac, "bell", { gain: 0.16, rate, vary: 0, room: 0.5, delay: 0.9 + index * 0.13 });
+  });
+}
+
 // --- Dispatch replay -------------------------------------------------------------
 
 /** A column of boots in the snow; bigger columns march longer. */
@@ -446,9 +622,54 @@ export interface DispatchCueContext {
 export function playDispatchEvent(event: DispatchEvent, ctx: DispatchCueContext): void {
   const ac = ready();
   switch (event.type) {
-    case "EVENT_CARD":
-      if (ac) sample(ac, "place", { gain: 0.3, rate: 1.5, vary: 0.04, room: 0.3, pan: spread() });
+    case "EVENT_CARD": {
+      if (event.playerId === ctx.you) pulse("card");
+      if (!ac) break;
+      // The card is turned over, then it speaks for itself.
+      const pan = spread();
+      sample(ac, "card", { gain: 0.5, rate: 0.95, vary: 0.05, room: 0.3, pan });
+      const after = 0.22;
+      switch (event.card) {
+        case "levy":
+          sample(ac, "thud", { gain: 0.3, rate: 0.9, vary: 0.02, room: 0.4, delay: after, pan });
+          sample(ac, "thud", { gain: 0.3, rate: 0.9, vary: 0.02, room: 0.4, delay: after + 0.14, pan });
+          sample(ac, "place", { gain: 0.3, rate: 1, room: 0.2, delay: after + 0.3, pan });
+          break;
+        case "bombardment":
+          sample(ac, "boom", { gain: 0.5, rate: 0.9, vary: 0.05, room: 0.5, delay: after, pan });
+          break;
+        case "ambush":
+          sample(ac, "crunch", { gain: 0.32, rate: 1.2, vary: 0.08, room: 0.4, delay: after, pan, muffle: 3000 });
+          sample(ac, "crunch", { gain: 0.26, rate: 1.3, vary: 0.08, room: 0.4, delay: after + 0.09, pan, muffle: 3000 });
+          break;
+        case "sappers":
+          sample(ac, "dig", { gain: 0.36, rate: 1.1, vary: 0.05, room: 0.25, delay: after, pan });
+          sample(ac, "dig", { gain: 0.3, rate: 1.2, vary: 0.05, room: 0.25, delay: after + 0.18, pan });
+          break;
+        case "redoubt":
+          sample(ac, "dig", { gain: 0.36, rate: 0.85, vary: 0.05, room: 0.25, delay: after, pan });
+          sample(ac, "thud", { gain: 0.36, rate: 0.85, vary: 0.03, room: 0.3, delay: after + 0.22, pan });
+          break;
+        case "rearguard":
+        case "forced_march":
+        case "guides": {
+          const quick = event.card === "forced_march" ? 0.07 : 0.11;
+          for (let i = 0; i < 4; i += 1) {
+            sample(ac, "step", { gain: 0.28, rate: event.card === "guides" ? 1.15 : 1, vary: 0.08, room: 0.2, delay: after + i * quick, pan });
+          }
+          break;
+        }
+        case "winter_stores":
+          sample(ac, "cloth", { gain: 0.34, rate: 0.9, vary: 0.05, room: 0.2, delay: after, pan });
+          sample(ac, "place", { gain: 0.26, rate: 0.8, vary: 0.05, room: 0.2, delay: after + 0.16, pan });
+          break;
+        case "spies":
+          sample(ac, "page", { gain: 0.22, rate: 1.4, vary: 0.05, room: 0.4, delay: after, pan, muffle: 2600 });
+          sample(ac, "cloth", { gain: 0.2, rate: 1.3, vary: 0.05, room: 0.3, delay: after + 0.15, pan });
+          break;
+      }
       break;
+    }
     case "EVENT_REINFORCE":
       if (ac) sample(ac, "place", { gain: 0.38, rate: 1, vary: 0.08, room: 0.2, pan: spread() });
       break;
@@ -481,8 +702,10 @@ export function playDispatchEvent(event: DispatchEvent, ctx: DispatchCueContext)
       if (you !== null) {
         const defendedByYou = event.sides.some((side) => side.fromTerritoryId === null && side.playerId === you);
         if (event.ownerId === you && !defendedByYou) {
+          pulse("capture");
           sample(ac, "bell", { gain: 0.24, rate: 1.5, vary: 0, delay: 0.55, room: 0.5 });
         } else if (defendedByYou && event.ownerId !== you) {
+          pulse("loss");
           sample(ac, "bell", { gain: 0.2, rate: 0.75, vary: 0, delay: 0.55, room: 0.6, muffle: 2500 });
         }
       }

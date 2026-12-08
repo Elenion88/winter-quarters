@@ -11,6 +11,7 @@ import {
 import { PING_CAP, REINFORCE_TARGET_CAP, type OrderDraft } from "../game/orderDraft";
 import type { Planning, PlanTab, Selection } from "../game/usePlanning";
 import { FACTION_THEMES } from "../theme/factions";
+import { CARD_KIND_WORD, CARD_LOOK } from "../game/cardText";
 import { Icon, type IconName } from "./icons";
 import { Confirm } from "./Sheet";
 
@@ -134,7 +135,7 @@ export function PlanningDock(props: PlanningDockProps) {
           </button>
           <button
             type="button"
-            className={props.lockBlocker ? "btn primary grow waiting" : "btn primary grow"}
+            className={props.lockBlocker ? "btn primary grow waiting" : "btn primary grow ready"}
             onClick={pressLock}
             aria-disabled={props.lockBlocker ? true : undefined}
           >
@@ -268,7 +269,7 @@ function OrdersPane(props: PlanningDockProps) {
         <ul className="chip-list orders">
           {planning.card && (
             <li className="order-chip card-chip">
-              <Icon name="star" />
+              <Icon name={CARD_LOOK[planning.card.card].icon} />
               <span className="chip-name">
                 {CARDS[planning.card.card].name} · {territoryName(map, planning.card.territoryId)}
               </span>
@@ -315,7 +316,7 @@ function CardsPane(props: PlanningDockProps) {
       {played ? (
         <ul className="chip-list orders">
           <li className="order-chip card-chip">
-            <Icon name="star" />
+            <Icon name={CARD_LOOK[played.card].icon} />
             <span className="chip-name">
               <strong>{CARDS[played.card].name}</strong> · {territoryName(map, played.territoryId)}
             </span>
@@ -344,13 +345,22 @@ function CardsPane(props: PlanningDockProps) {
             <button
               key={`${card}-${index}`}
               type="button"
-              className={planning.armed === card ? "hand-card on" : "hand-card"}
+              className={`hand-card ${CARD_LOOK[card].kind}${planning.armed === card ? " on" : ""}`}
+              style={{ ["--i" as string]: index }}
               aria-pressed={planning.armed === card}
               disabled={Boolean(played)}
               onClick={() => planning.armCard(card)}
             >
-              <strong>{CARDS[card].name}</strong>
-              <span>{CARDS[card].text}</span>
+              <span className="hand-card-head">
+                <span className="hand-card-emblem">
+                  <Icon name={CARD_LOOK[card].icon} />
+                </span>
+                <span className="hand-card-title">
+                  <strong>{CARDS[card].name}</strong>
+                  <em>{CARD_KIND_WORD[CARD_LOOK[card].kind]}</em>
+                </span>
+              </span>
+              <span className="hand-card-text">{CARDS[card].text}</span>
             </button>
           ))}
         </div>

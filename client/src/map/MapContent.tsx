@@ -850,7 +850,8 @@ function MapContentImpl(props: MapContentProps) {
                     fontSize={count >= 100 ? r * 0.82 : count >= 10 ? r * 1.02 : r * 1.16}
                     fontWeight={700}
                     fill="#fff"
-                    className="troop-count"
+                    className="troop-count bump"
+                    key={count}
                   >
                     {count}
                   </text>
